@@ -109,54 +109,52 @@ Case memory and conversation memory are **intentionally separate** to avoid cont
 ## Setup & Running
 
 ### Prerequisites
-- Python 3.11+
-- Node.js 18+
+- Docker
+- Docker Compose
 - OpenAI API key
 
-### 1. Clone & Install Backend
+### 1. Clone and Configure Environment
 
 ```bash
 git clone <repo>
 cd homework-agent
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # or venv\Scripts\activate on Windows
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure environment
 cp .env.example .env
 # Edit .env and set OPENAI_API_KEY=sk-...
 ```
 
-### 2. Seed the Database
+### 2. Build and Start with Docker
 
 ```bash
-python -m backend.db.seed
+docker compose up --build -d
 ```
 
-### 3. Start the Backend
+This starts:
+- Frontend + reverse proxy on `http://localhost`
+- Backend API (internal) at `backend:8000`, reachable externally via `http://localhost/api`
+
+### 3. Verify Services
 
 ```bash
-python -m backend.main
-# Backend runs on http://localhost:8000
-# Phoenix UI: link printed in console (e.g. http://localhost:6006)
+docker compose ps
+curl http://localhost/api/health
 ```
 
-### 4. Start the Frontend (separate terminal)
+### 4. Open the App
+
+Visit **http://localhost** — select a demo employee from the sidebar, then type your IT problem.
+
+### 5. Useful Docker Commands
 
 ```bash
-cd frontend
-npm install
-npm run dev
-# Frontend at http://localhost:5173
+# View logs
+docker compose logs -f
+
+# Restart services
+docker compose restart
+
+# Stop and remove containers
+docker compose down
 ```
-
-### 5. Open the App
-
-Visit **http://localhost:5173** — select a demo employee from the sidebar, then type your IT problem.
 
 ### Demo Scenarios to Try
 
