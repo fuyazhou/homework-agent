@@ -216,6 +216,9 @@ async def chat(req: ChatRequest):
             current_agent_name = agent.name
             assistant_content = ""
 
+            logger.info(f"[🧠 AGENT/LLM] Preparing to execute agent logic. Current Agent: {current_agent_name}, Session: {session_id}")
+            logger.info(f"[🧠 AGENT/LLM] Agent Input Payload:\n{json.dumps(runner_input, indent=2, ensure_ascii=False)}")
+
             # Run with full conversation history as input
             result = Runner.run_streamed(
                 starting_agent=agent,
@@ -231,12 +234,15 @@ async def chat(req: ChatRequest):
                 # ── Agent handoff ─────────────────────────────────────────
                 if isinstance(event, AgentUpdatedStreamEvent):
                     current_agent_name = event.new_agent.name
+                    logger.info(f"[🔄 HANDOFF] Transferring control to different agent: {current_agent_name}")
                     yield f"data: {json.dumps({'type': 'agent_change', 'agent': current_agent_name})}\n\n"
 
                 # ── Streaming tokens ──────────────────────────────────────
                 elif isinstance(event, RawResponsesStreamEvent):
                     delta = extract_text_delta(event.data)
                     if delta:
+                        if not assistant_content:
+                            logger.info(f"[🧠 AGENT/LLM] Agent '{current_agent_name}' started generating response tokens...")
                         assistant_content += delta
                         yield f"data: {json.dumps({'type': 'token', 'content': delta, 'agent': current_agent_name})}\n\n"
 
@@ -252,6 +258,7 @@ async def chat(req: ChatRequest):
                         # Limit input preview for display
                         raw = getattr(item, "raw_item", None)
                         arguments = getattr(raw, "arguments", "") if raw else ""
+                        logger.info(f"[🛠️ TOOL] Agent '{current_agent_name}' invoked tool '{tool_name}' with arguments:\n{arguments}")
                         yield f"data: {json.dumps({'type': 'tool_call', 'tool': tool_name, 'input': str(arguments)[:200], 'agent': current_agent_name})}\n\n"
 
                         # Track in case state
@@ -263,15 +270,18 @@ async def chat(req: ChatRequest):
 
                     elif name == "tool_output":
                         output = getattr(item, "output", "")
+                        logger.info(f"[🛠️ TOOL] Tool returned output:\n{str(output)}")
                         yield f"data: {json.dumps({'type': 'tool_result', 'output_preview': str(output)[:300]})}\n\n"
 
                     elif name in ("handoff_requested", "handoff_occured"):
                         target = getattr(item, "target_agent", None)
                         target_name = getattr(target, "name", "") if target else current_agent_name
+                        logger.info(f"[🔄 HANDOFF] Handoff related event '{name}' targeting agent '{target_name}'")
                         yield f"data: {json.dumps({'type': 'handoff', 'to_agent': target_name, 'agent': current_agent_name})}\n\n"
 
             # Persist assistant response to session history
             if assistant_content:
+                logger.info(f"[🧠 AGENT/LLM] Agent Output Response:\n{assistant_content}")
                 sdk_session.add_message("assistant", assistant_content)
 
             conversation_service.replace_session_items(session_id, result.to_input_list())

@@ -226,3 +226,10 @@ For production deployment:
 - **ITSM**: Escalation creates ServiceNow incidents via REST API
 - **Observability**: Phoenix → production Phoenix Cloud or self-hosted
 - **Deployment**: Containerized FastAPI on Cloud Run / ECS; Vite build on CDN
+
+
+
+
+然后搜索知识的工具，可以参考 claude code 里面相关的东西，用 grep 关键字做搜索,  这样可以吗？ 你可以网上 search 一下如何做。
+然后 Prompt 可以单独做一个文件夹存放Prompt
+tracing 使用  phoenix ：https://github.com/Arize-ai/phoenix

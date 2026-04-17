@@ -14,16 +14,12 @@ def search_resolution_history(
 ) -> dict:
     """
     Search historical IT support cases for similar problems and successful resolutions.
-
-    Args:
-        symptoms: List of symptom descriptions (e.g., ["VPN disconnects", "Chicago", "every 10 minutes"])
-        issue_type: Optional filter - "account_login", "vpn_network", or "access_permission"
-        top_k: Number of similar cases to return
-
-    Returns:
-        dict with similar_cases list, each having root_cause, resolution,
-        escalation_likelihood, and time_to_resolution.
     """
+    import os
+    current_cwd = os.getcwd()
+    print(f"[TOOL: search_resolution_history] Current location (CWD): {current_cwd}")
+    print(f"[TOOL: search_resolution_history] Input: symptoms={symptoms}, issue_type='{issue_type}', top_k={top_k}")
+    
     conn = get_connection()
     try:
         cur = conn.cursor()

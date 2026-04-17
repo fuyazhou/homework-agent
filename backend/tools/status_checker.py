@@ -13,15 +13,12 @@ def check_system_status(
 ) -> dict:
     """
     Check the current health status of company IT services.
-
-    Args:
-        services: List of service names to check (e.g., ["okta", "vpn", "snowflake"]).
-                  If None, returns all services.
-        region: Specific region to check (e.g., "chicago", "us-west").
-
-    Returns:
-        dict with service statuses, active incidents, and recent changes.
     """
+    import os
+    current_cwd = os.getcwd()
+    print(f"[TOOL: check_system_status] Current location (CWD): {current_cwd}")
+    print(f"[TOOL: check_system_status] Input: services={services}, region='{region}'")
+    
     conn = get_connection()
     try:
         cur = conn.cursor()

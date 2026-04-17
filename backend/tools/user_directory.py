@@ -10,16 +10,12 @@ from backend.db.database import get_connection
 def lookup_user(user_id: Optional[str] = None, email: Optional[str] = None) -> dict:
     """
     Look up an employee's profile in the user directory.
-
-    Args:
-        user_id: The user's unique ID (e.g., "u_001")
-        email: The user's company email (e.g., "alice.chen@company.com")
-        At least one of user_id or email must be provided.
-
-    Returns:
-        dict with full user profile including department, role, location,
-        manager, Okta status, MFA enrollment, devices, and group memberships.
     """
+    import os
+    current_cwd = os.getcwd()
+    print(f"[TOOL: lookup_user] Current location (CWD): {current_cwd}")
+    print(f"[TOOL: lookup_user] Input: user_id='{user_id}', email='{email}'")
+    
     if not user_id and not email:
         return {"found": False, "error": "Must provide either user_id or email"}
 

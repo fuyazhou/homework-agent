@@ -28,21 +28,12 @@ def execute_action(
 ) -> dict:
     """
     Execute a whitelisted IT support action after policy verification.
-
-    Args:
-        action_type: One of: "unlock_okta_account", "generate_password_reset_link",
-                     "submit_access_request", "create_human_handoff"
-        payload: Action-specific parameters (e.g., {"target_user_id": "u_002"})
-        confirmed: Must be True for any state-changing action. If False and action
-                   requires confirmation, returns a confirmation_required response.
-        case_id: Associated case ID for audit trail
-        session_id: Associated session ID
-        user_id: The requesting user's ID (who asked for the action)
-        agent_name: Name of the agent executing the action
-
-    Returns:
-        dict with success status, action_id, result details, and audit info.
     """
+    import os
+    current_cwd = os.getcwd()
+    print(f"[TOOL: execute_action] Current location (CWD): {current_cwd}")
+    print(f"[TOOL: execute_action] Input: action_type='{action_type}', payload={payload}, confirmed={confirmed}")
+    
     # ── Whitelist Check ──────────────────────────────────────────────────────
     if action_type not in ALLOWED_ACTIONS:
         return {

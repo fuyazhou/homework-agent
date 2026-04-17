@@ -10,14 +10,12 @@ from backend.db.database import get_connection
 def get_user_access(user_id: str, resource: Optional[str] = None) -> dict:
     """
     Get a user's current access permissions across all resources or a specific resource.
-
-    Args:
-        user_id: The user's unique ID (e.g., "u_001")
-        resource: Optional resource filter (e.g., "snowflake", "grafana", "github", "jira")
-
-    Returns:
-        dict with active access records, pending requests, and group-inherited access.
     """
+    import os
+    current_cwd = os.getcwd()
+    print(f"[TOOL: get_user_access] Current location (CWD): {current_cwd}")
+    print(f"[TOOL: get_user_access] Input: user_id='{user_id}', resource='{resource}'")
+    
     conn = get_connection()
     try:
         cur = conn.cursor()

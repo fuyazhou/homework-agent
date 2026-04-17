@@ -4,14 +4,14 @@ Returns relevant runbook articles for a given query.
 """
 
 import json
+import os
+import subprocess
 from typing import Optional
-from backend.db.database import get_connection
-
 
 def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> dict:
     """
-    Search the IT knowledge base for articles relevant to the query.
-
+    Search the IT knowledge base for articles relevant to the query using grep.
+    
     Args:
         query: Natural language search query (e.g., "okta account locked out")
         issue_type: Optional filter - "account_login", "vpn_network", or "access_permission"
@@ -19,108 +19,65 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
 
     Returns:
         dict with 'articles' list, each having article_id, title, category,
-        relevant_excerpt (first 600 chars), and match_score.
+        relevant_excerpt, and match_score.
     """
-    conn = get_connection()
+    current_cwd = os.getcwd()
+    kb_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../data/knowledge_base"))
+    
+    print(f"[TOOL: search_kb] Current location (CWD): {current_cwd}")
+    print(f"[TOOL: search_kb] Input: query='{query}', issue_type='{issue_type}', top_k={top_k}")
+    
     try:
-        cur = conn.cursor()
+        cmd = ["grep", "-rn", "-i", query, kb_dir]
+        print(f"[TOOL: search_kb] Running command: {' '.join(cmd)}")
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        
+        matches = {}
+        for line in result.stdout.splitlines():
+            parts = line.split(":", 2)
+            if len(parts) >= 3:
+                filepath, line_num = parts[0], parts[1]
+                content = ":".join(parts[2:])
+                filename = os.path.basename(filepath)
+                if filename not in matches:
+                    title = filename.replace(".md", "").replace("_", " ").title()
+                    matches[filename] = {
+                        "article_id": filename.replace(".md", ""),
+                        "title": title,
+                        "category": issue_type or "Documentation",
+                        "relevant_excerpt": "",
+                        "match_score": 0,
+                    }
+                matches[filename]["match_score"] += 1
+                # Append excerpt up to 200 chars per matched line
+                matches[filename]["relevant_excerpt"] += f"Line {line_num}: {content[:200]}\n"
+        
+        # Filter by issue_type heuristics
+        if issue_type:
+            issue_words = [w.lower() for w in issue_type.split("_")]
+            filtered_matches = {}
+            for k, v in matches.items():
+                if any(w in k.lower() for w in issue_words):
+                    filtered_matches[k] = v
+            # If nothing matches the filter, just return all matches
+            if filtered_matches:
+                matches = filtered_matches
 
-        # Category filter mapping
-        category_filters = {
-            "account_login": "Account",
-            "vpn_network": "Network",
-            "access_permission": "Access",
-        }
-
-        category_like = None
-        if issue_type and issue_type in category_filters:
-            category_like = f"%{category_filters[issue_type]}%"
-
-        # FTS5 search
-        if category_like:
-            cur.execute("""
-                SELECT kb.article_id, kb.title, kb.category, kb.content,
-                       rank AS match_score
-                FROM kb_fts
-                JOIN knowledge_base kb ON kb.article_id = kb_fts.article_id
-                WHERE kb_fts MATCH ? AND kb.category LIKE ?
-                ORDER BY rank
-                LIMIT ?
-            """, (query, category_like, top_k))
-        else:
-            cur.execute("""
-                SELECT kb.article_id, kb.title, kb.category, kb.content,
-                       rank AS match_score
-                FROM kb_fts
-                JOIN knowledge_base kb ON kb.article_id = kb_fts.article_id
-                WHERE kb_fts MATCH ?
-                ORDER BY rank
-                LIMIT ?
-            """, (query, top_k))
-
-        rows = cur.fetchall()
-
-        if not rows:
-            # Fallback: LIKE search on content
-            like_query = f"%{query[:50]}%"
-            cur.execute("""
-                SELECT article_id, title, category, content, 0 AS match_score
-                FROM knowledge_base
-                WHERE content LIKE ? OR title LIKE ?
-                LIMIT ?
-            """, (like_query, like_query, top_k))
-            rows = cur.fetchall()
-
-        articles = []
-        for row in rows:
-            content = row["content"]
-            # Extract relevant excerpt (resolution steps section if present)
-            excerpt = _extract_relevant_section(content, query)
-            articles.append({
-                "article_id": row["article_id"],
-                "title": row["title"],
-                "category": row["category"],
-                "relevant_excerpt": excerpt,
-                "full_content": content,
-                "match_score": row["match_score"],
-            })
+        articles = sorted(matches.values(), key=lambda x: x["match_score"], reverse=True)[:top_k]
 
         return {
             "query": query,
             "articles_found": len(articles),
             "articles": articles,
-            "source": "knowledge_base",
+            "source": "grep_knowledge_base",
         }
 
     except Exception as e:
+        print(f"[TOOL: search_kb] Error executing grep: {e}")
         return {
             "query": query,
             "articles_found": 0,
             "articles": [],
             "error": str(e),
-            "source": "knowledge_base",
+            "source": "grep_knowledge_base",
         }
-    finally:
-        conn.close()
-
-
-def _extract_relevant_section(content: str, query: str) -> str:
-    """Extract the most relevant section of an article."""
-    lines = content.split("\n")
-    # Try to find and return the resolution steps section
-    in_section = False
-    section_lines = []
-    for line in lines:
-        if any(kw in line.lower() for kw in ["## resolution", "## diagnostic", "## symptoms", "## possible causes"]):
-            in_section = True
-            section_lines = [line]
-        elif line.startswith("## ") and in_section:
-            break
-        elif in_section:
-            section_lines.append(line)
-
-    if section_lines:
-        return "\n".join(section_lines[:25])  # First 25 lines of section
-
-    # Fallback: first 600 chars
-    return content[:600]
