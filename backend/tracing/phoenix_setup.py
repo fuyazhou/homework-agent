@@ -26,33 +26,31 @@ def setup_phoenix_tracing(project_name: str = "it-support-agent") -> Optional[st
         return None
 
     try:
-        import phoenix as px
-        from phoenix.otel import register
+        from arize.otel import register
+        from openinference.instrumentation.openai import OpenAIInstrumentor
         from openinference.instrumentation.openai_agents import OpenAIAgentsInstrumentor
 
-        # Launch Phoenix app (embedded)
-        phoenix_app = px.launch_app()
-        phoenix_url = phoenix_app.url
-        logger.info(f"🔭 Phoenix tracing started at: {phoenix_url}")
-
-        # Register OpenTelemetry tracer pointing to Phoenix
+        # Register OpenTelemetry tracer pointing to Arize Cloud
         tracer_provider = register(
+            space_id="U3BhY2U6NDI1MTE6ekl0TQ==",
+            api_key="ak-e6247d62-a91c-4532-a334-75fbc905155a-o0my7Bn_pZZFJoEefxfSKUe7N51QiZ-R",
             project_name=project_name,
-            endpoint=f"{phoenix_url}/v1/traces",
         )
 
-        # Auto-instrument OpenAI Agents SDK
+        # Auto-instrument both raw OpenAI calls and OpenAI Agents SDK
+        # This sends data to Arize, NOT to OpenAI's internal trace endpoint.
+        OpenAIInstrumentor().instrument(tracer_provider=tracer_provider)
         OpenAIAgentsInstrumentor().instrument(tracer_provider=tracer_provider)
-        logger.info("✅ OpenAI Agents SDK instrumented with Phoenix tracing.")
+        logger.info("✅ OpenAI & Agents SDK instrumented with Arize tracing.")
 
-        return phoenix_url
+        return "https://app.arize.com"
 
     except ImportError as e:
         logger.warning(
-            f"Phoenix tracing packages not available ({e}). "
-            "Install: pip install arize-phoenix openinference-instrumentation-openai-agents"
+            f"Arize tracing packages not available ({e}). "
+            "Install: pip install arize-otel openinference-instrumentation-openai openinference-instrumentation-openai-agents"
         )
         return None
     except Exception as e:
-        logger.warning(f"Failed to initialize Phoenix tracing: {e}. Continuing without tracing.")
+        logger.warning(f"Failed to initialize Arize tracing: {e}. Continuing without tracing.")
         return None

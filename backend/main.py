@@ -33,6 +33,9 @@ if not os.getenv("OPENAI_API_KEY"):
         "OPENAI_API_KEY is not set. Copy .env.example to .env and add your key."
     )
 
+# ── Disable openai.agents internal trace to api.openai.com ─────────────────
+os.environ["OPENAI_AGENTS_DISABLE_TRACING"] = "true"
+
 # ── Import agents (after env is loaded) ──────────────────────────────────────
 from agents import Runner, RunConfig
 from agents import RawResponsesStreamEvent, RunItemStreamEvent, AgentUpdatedStreamEvent
