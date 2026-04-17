@@ -1,0 +1,86 @@
+[
+  {
+    "user_id": "u_001",
+    "email": "alice.chen@company.com",
+    "resources": [
+      {"resource": "snowflake", "tier": "snowflake_dev", "granted_at": "2024-03-20", "granted_by": "auto", "expires": null, "via_group": "snowflake-dev"},
+      {"resource": "snowflake", "tier": "snowflake_staging", "granted_at": "2024-06-01", "granted_by": "manager", "expires": null, "via_group": "snowflake-staging"},
+      {"resource": "grafana", "tier": "grafana_editor", "granted_at": "2024-03-20", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2024-03-20", "granted_by": "auto", "expires": null},
+      {"resource": "github", "tier": "github_read", "granted_at": "2024-04-01", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_002",
+    "email": "bob.martinez@company.com",
+    "resources": [
+      {"resource": "github", "tier": "github_read", "granted_at": "2025-01-25", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2025-01-25", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_003",
+    "email": "carol.singh@company.com",
+    "resources": [
+      {"resource": "snowflake", "tier": "snowflake_dev", "granted_at": "2023-07-15", "granted_by": "auto", "expires": null, "via_group": "snowflake-dev"},
+      {"resource": "grafana", "tier": "grafana_viewer", "granted_at": "2023-07-15", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2023-07-15", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_004",
+    "email": "david.park@company.com",
+    "resources": [
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2026-04-01", "granted_by": "auto", "expires": null}
+    ],
+    "pending_requests": [
+      {"resource": "snowflake", "tier": "snowflake_dev", "requested_at": "2026-04-05", "status": "pending_probation", "reason": "User in probationary period until 2026-05-01"}
+    ]
+  },
+  {
+    "user_id": "u_005",
+    "email": "emily.watson@company.com",
+    "resources": [
+      {"resource": "salesforce", "tier": "salesforce_standard", "granted_at": "2022-09-10", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_service_desk", "granted_at": "2022-09-10", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_006",
+    "email": "frank.nguyen@company.com",
+    "resources": [
+      {"resource": "snowflake", "tier": "snowflake_dev", "granted_at": "2021-05-20", "granted_by": "auto", "expires": null},
+      {"resource": "grafana", "tier": "grafana_admin", "granted_at": "2022-01-10", "granted_by": "it_manager", "expires": null},
+      {"resource": "github", "tier": "github_admin", "granted_at": "2021-06-01", "granted_by": "manager", "expires": null},
+      {"resource": "jenkins", "tier": "jenkins_admin", "granted_at": "2021-05-20", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2021-05-20", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_007",
+    "email": "grace.kim@company.com",
+    "resources": [
+      {"resource": "snowflake", "tier": "snowflake_dev", "granted_at": "2020-12-01", "granted_by": "auto", "expires": null},
+      {"resource": "snowflake", "tier": "snowflake_staging", "granted_at": "2021-03-15", "granted_by": "manager", "expires": null},
+      {"resource": "grafana", "tier": "grafana_editor", "granted_at": "2020-12-01", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2020-12-01", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_008",
+    "email": "henry.okafor@company.com",
+    "resources": [
+      {"resource": "jira", "tier": "jira_service_desk", "granted_at": "2023-02-10", "granted_by": "auto", "expires": null}
+    ]
+  },
+  {
+    "user_id": "u_009",
+    "email": "isabella.torres@company.com",
+    "resources": [
+      {"resource": "snowflake", "tier": "snowflake_dev", "granted_at": "2019-07-01", "granted_by": "auto", "expires": null},
+      {"resource": "grafana", "tier": "grafana_editor", "granted_at": "2019-07-01", "granted_by": "auto", "expires": null},
+      {"resource": "github", "tier": "github_read", "granted_at": "2019-07-01", "granted_by": "auto", "expires": null},
+      {"resource": "jira", "tier": "jira_software", "granted_at": "2019-07-01", "granted_by": "auto", "expires": null}
+    ]
+  }
+]

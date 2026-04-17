@@ -1,4 +1,32 @@
-.DS_Store
+# Python
+venv/
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+*.pyo
+
+# Environment
+.env
+
+# Data (generated)
+data/it_support.db
+data/it_support.db-*
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Eval results
+eval/eval_results_*.json
+
+# Phoenix / tracing
+phoenix_data/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/

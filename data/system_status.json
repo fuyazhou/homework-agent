@@ -1,0 +1,107 @@
+{
+  "timestamp": "2026-04-17T06:00:00Z",
+  "services": [
+    {
+      "name": "okta",
+      "display_name": "Okta SSO",
+      "status": "healthy",
+      "regions": ["us-west", "us-east", "chicago", "europe"],
+      "uptime_percent": 99.97,
+      "last_incident": "2026-03-02T14:00:00Z"
+    },
+    {
+      "name": "vpn",
+      "display_name": "Corporate VPN",
+      "status": "degraded",
+      "regions_affected": ["chicago"],
+      "regions_healthy": ["us-west", "us-east", "europe"],
+      "incident_id": "inc_2026_0417_001",
+      "incident_summary": "Chicago VPN gateway (vpn-chi1) experiencing intermittent disconnections due to hardware instability. Backup gateway vpn-chi2 is fully operational.",
+      "started_at": "2026-04-17T05:45:00Z",
+      "eta_resolution": "2026-04-17T18:00:00Z",
+      "workaround": "Use backup gateway vpn-chi2.company.com",
+      "affected_user_count": 43
+    },
+    {
+      "name": "snowflake",
+      "display_name": "Snowflake Data Warehouse",
+      "status": "healthy",
+      "regions": ["us-west", "us-east"],
+      "uptime_percent": 99.99,
+      "last_incident": "2026-02-15T09:00:00Z"
+    },
+    {
+      "name": "grafana",
+      "display_name": "Grafana Observability",
+      "status": "healthy",
+      "regions": ["us-west"],
+      "uptime_percent": 99.95,
+      "last_incident": "2026-03-28T16:00:00Z"
+    },
+    {
+      "name": "jira",
+      "display_name": "Jira Project Management",
+      "status": "healthy",
+      "regions": ["us-west", "us-east"],
+      "uptime_percent": 99.9,
+      "last_incident": "2026-04-10T11:00:00Z"
+    },
+    {
+      "name": "github",
+      "display_name": "GitHub Enterprise",
+      "status": "healthy",
+      "regions": ["us-west"],
+      "uptime_percent": 99.99,
+      "last_incident": "2025-12-01T08:00:00Z"
+    },
+    {
+      "name": "salesforce",
+      "display_name": "Salesforce CRM",
+      "status": "degraded",
+      "regions_affected": ["chicago"],
+      "incident_id": "inc_2026_0417_002",
+      "incident_summary": "Chicago office Salesforce proxy (chi-proxy-01) is down, causing slow load times for Chicago office users. Remote users unaffected.",
+      "started_at": "2026-04-17T06:30:00Z",
+      "eta_resolution": "2026-04-17T12:00:00Z",
+      "workaround": "Access Salesforce via direct URL without proxy: https://company.salesforce.com?bypass_proxy=1"
+    },
+    {
+      "name": "jenkins",
+      "display_name": "Jenkins CI/CD",
+      "status": "healthy",
+      "regions": ["us-west"],
+      "uptime_percent": 99.8,
+      "last_incident": "2026-04-11T23:00:00Z"
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "vpn",
+      "region": "chicago",
+      "change_type": "hardware_maintenance",
+      "description": "Attempted patch of Chicago VPN gateway vpn-chi1. Patch partially applied, causing instability.",
+      "performed_at": "2026-04-16T23:00:00Z",
+      "performed_by": "network-ops@company.com",
+      "rollback_available": true,
+      "change_id": "chg_0416_vpn_chi"
+    },
+    {
+      "service": "okta",
+      "region": "global",
+      "change_type": "config_update",
+      "description": "Updated MFA push timeout from 60 to 90 seconds. No service impact.",
+      "performed_at": "2026-04-15T20:00:00Z",
+      "performed_by": "identity-team@company.com",
+      "change_id": "chg_0415_okta_mfa"
+    },
+    {
+      "service": "snowflake",
+      "region": "us-east",
+      "change_type": "version_upgrade",
+      "description": "Snowflake enterprise edition upgraded to 7.42. No downtime. Query performance improved ~15%.",
+      "performed_at": "2026-04-14T02:00:00Z",
+      "performed_by": "data-platform@company.com",
+      "change_id": "chg_0414_sf_upgrade"
+    }
+  ]
+}

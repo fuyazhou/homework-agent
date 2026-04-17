@@ -1,0 +1,21 @@
+# Core
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.6
+python-dotenv==1.0.1
+
+# OpenAI Agents SDK
+openai-agents==0.0.13
+
+# Arize Phoenix tracing
+arize-phoenix==8.10.0
+openinference-instrumentation-openai-agents==0.1.4
+opentelemetry-sdk==1.32.1
+opentelemetry-exporter-otlp==1.32.1
+
+# Data / DB
+aiosqlite==0.21.0
+
+# Utilities
+pyyaml==6.0.2
+httpx==0.28.1

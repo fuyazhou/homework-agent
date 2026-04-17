@@ -1,7 +1,228 @@
-# homework-agent
+# IT Support Agent — AI-Powered IT Helpdesk
 
-Starter repository for the `homework-agent` project.
+An **agentic AI system** that replaces the traditional IT ticket queue. Employees describe their IT problem in natural language and the agent investigates, diagnoses, and resolves — or escalates with full context — in minutes.
 
-## Git
+## Problem Scope
 
-This directory is initialized as a standalone Git repository on the `main` branch.
+Three high-value, multi-source-reasoning IT problem domains:
+
+| Domain | Examples |
+|--------|---------|
+| **Account / Login** | Okta lockout, password reset not working, MFA push failure |
+| **VPN / Network** | VPN disconnects every 10 min, regional gateway outage, office network issue |
+| **Access / Permissions** | Snowflake/Grafana/GitHub/Jira access requests, policy checking, auto-grant vs. escalation |
+
+These domains were intentionally chosen because they **require multi-source reasoning** — not a single lookup — and they naturally exercise every agentic behavior the assignment asks for.
+
+## Why Agentic (Not a Simple Chatbot)?
+
+| Capability | Simple Chatbot | This System |
+|------------|---------------|-------------|
+| Single-turn response | ✅ | ✅ |
+| Multi-turn context | ❌ | ✅ App-managed replay state + CaseState |
+| Tool invocation | ❌ | ✅ 6 tools |
+| Multi-source reasoning | ❌ | ✅ KB + Status + User Directory + Policy + History |
+| Specialist routing | ❌ | ✅ 5 agents with handoffs |
+| Action execution | ❌ | ✅ Whitelisted with confirmation gates |
+| Resolution vs. escalation judgment | ❌ | ✅ Policy engine + decision matrix |
+| Audit trail | ❌ | ✅ Full audit log |
+| Observability | ❌ | ✅ Arize Phoenix tracing |
+
+## Architecture
+
+```
+Employee Web Chat (React)
+       │ SSE streaming
+       ▼
+FastAPI Gateway (main.py)
+       │
+       ▼
+Conversation Service (SQLite session + CaseState)
+       │
+       ▼
+Triage Agent ──handoff──► Account Agent  ──handoff──► Escalation Agent
+              ──handoff──► Network Agent  ──handoff──► Escalation Agent
+              ──handoff──► Permission Agent ─handoff──► Escalation Agent
+       │
+       ▼ (all agents share)
+Tool Layer
+  search_kb | check_system_status | lookup_user
+  get_user_access | search_resolution_history | execute_action
+       │
+       ▼
+Data Layer (SQLite + Markdown)
+  KB articles | System status | User directory
+  Policy rules | Access records | Resolution history
+       │
+       ▼
+Arize Phoenix (embedded tracing)
+```
+
+## Memory Architecture
+
+| Layer | Storage | Contents |
+|-------|---------|---------|
+| **Turn memory** | SQLite transcript + replay-ready SDK items | Conversation history plus tool/handoff continuity |
+| **Case memory** | SQLite `cases` table | issue_type, urgency, tools_tried, findings, actions_taken |
+| **Operational memory** | SQLite `resolution_history` | 20 historical cases searchable by FTS5 |
+
+Case memory and conversation memory are **intentionally separate** to avoid context pollution, reduce cost, and enable structured auditing independent of LLM context.
+
+## Data Sources
+
+| Source | Format | Contents |
+|--------|--------|---------|
+| Knowledge Base | 7 Markdown runbooks | Okta lockout, password reset, MFA, VPN, Chicago VPN, Snowflake policy, Grafana policy |
+| System Status | SQLite (from JSON) | 8 services with health status; Chicago VPN + Salesforce proxy currently degraded |
+| User Directory | SQLite (from JSON) | 15 mock employees with Okta status, groups, devices, probationary flags |
+| Policy Rules | SQLite (from YAML) | 4 agent-executable actions; auto-grant matrix; escalation triggers; guardrails |
+| Access Records | SQLite (from JSON) | Current permissions per user, pending requests, via-group inheritance |
+| Resolution History | SQLite FTS5 (from JSONL) | 20 historical cases for pattern matching |
+
+## Resolution vs. Escalation Boundary
+
+### Agent CAN resolve:
+- Okta account unlocked (LOCKED_OUT + Okta healthy + no security flag + user confirms)
+- Password reset link generated (PASSWORD_EXPIRED + user confirms)  
+- Regional VPN outage → inform + provide backup gateway
+- Single-user VPN → stepwise troubleshooting guide
+- Access auto-grant (eligible dept + tier + not probationary + user confirms)
+
+### Agent MUST escalate:
+- MFA reset (always requires human identity verification)
+- Security-triggered lockout (credential stuffing / suspicious activity)
+- Prod DB access (needs manager + data platform owner approval)
+- Multi-user office outage (office/field network incident)
+- Tool budget exceeded (>5 calls without resolution)
+- Conflicting tool results / unknown root cause
+- User explicitly requests human
+
+## Safety & Guardrails
+
+- **Whitelist**: Only 4 action types allowed: `unlock_okta_account`, `generate_password_reset_link`, `submit_access_request`, `create_human_handoff`
+- **Confirmation gate**: `execute_action(confirmed=False)` first, then `confirmed=True` only after user explicitly agrees
+- **Tool budget**: Max 5 tool calls per turn (configurable in policy_rules.yaml)
+- **Policy engine**: Every action checked against YAML rules before execution
+- **No hallucination**: Agent instructions require citing which tool returned each piece of evidence
+- **Audit log**: Every action written to SQLite `audit_log` table
+
+## Setup & Running
+
+### Prerequisites
+- Python 3.11+
+- Node.js 18+
+- OpenAI API key
+
+### 1. Clone & Install Backend
+
+```bash
+git clone <repo>
+cd homework-agent
+
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate  # or venv\Scripts\activate on Windows
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Configure environment
+cp .env.example .env
+# Edit .env and set OPENAI_API_KEY=sk-...
+```
+
+### 2. Seed the Database
+
+```bash
+python -m backend.db.seed
+```
+
+### 3. Start the Backend
+
+```bash
+python -m backend.main
+# Backend runs on http://localhost:8000
+# Phoenix UI: link printed in console (e.g. http://localhost:6006)
+```
+
+### 4. Start the Frontend (separate terminal)
+
+```bash
+cd frontend
+npm install
+npm run dev
+# Frontend at http://localhost:5173
+```
+
+### 5. Open the App
+
+Visit **http://localhost:5173** — select a demo employee from the sidebar, then type your IT problem.
+
+### Demo Scenarios to Try
+
+| Scenario | Employee | Message |
+|----------|----------|---------|
+| Okta lockout → auto-unlock | Bob Martinez | "I can't log into Okta, my account is locked" |
+| Chicago VPN outage | Alice Chen | "My VPN keeps dropping, I'm in Chicago office" |
+| Password reset not working | Emily Watson | "I reset my password but still can't log in" |
+| MFA on new phone (escalate) | Any user | "Got a new phone, can't get MFA push" |
+| Snowflake access (eligible) | Grace Kim | "I need access to Snowflake production for ML" |
+| Policy violation (reject) | Emily Watson | "I need write access to Snowflake production" |
+
+## Running Evaluations
+
+```bash
+# Run all 12 test cases
+python -m eval.run_eval
+
+# Run a specific test
+python -m eval.run_eval --test-id TC-001
+
+# Verbose output
+python -m eval.run_eval --verbose
+```
+
+Expected: **9+/12 pass rate** (some cases require good LLM reasoning so ±1 is normal variance).
+
+## Observability
+
+Phoenix tracing automatically captures:
+- Every LLM call (input tokens, output tokens, model, latency)
+- Every tool call (function name, arguments, result)
+- Every agent handoff (from agent → to agent)
+- Session-level trace grouping
+
+Open the Phoenix UI link printed at startup (default: `http://localhost:6006`).
+
+## Assumptions & Tradeoffs
+
+| Decision | Rationale |
+|----------|-----------|
+| SQLite for all data | Local-first for demo; PostgreSQL swap is trivial |
+| OpenAI Agents SDK handoffs | Natural fit for triage → specialist routing; SDK manages state propagation |
+| App-managed replay state | Keeps tool/handoff continuity local while preserving a separate transcript and case audit trail |
+| FTS5 for KB + history search | Fast, dependency-free semantic search; could be replaced with embeddings for better semantic matching |
+| Streaming over SSE | Better UX for demo; reveals agent reasoning in real time |
+| Separate CaseState from conversation | Structured data shouldn't live only in LLM context; enables auditing and guardrails |
+| Mock user identity in UI | SSO unavailable in local demo; Okta OIDC trivially maps user_id in production |
+
+## What I Would Improve With More Time
+
+1. **Semantic KB search**: Add OpenAI `text-embedding-3-small` embeddings for vector similarity search instead of FTS5
+2. **Multi-turn eval**: Test full 5-turn conversations, not just first-turn triage
+3. **Real-time system status**: Poll a mock REST endpoint instead of seeded SQLite
+4. **Slack/Teams channel**: Add a Bolt-based Slack app as an alternative to web chat
+5. **ServiceNow integration**: Map `create_human_handoff` to actual ServiceNow incident via Table API
+6. **Confidence thresholds**: Agent should express explicit confidence level and only act if above threshold
+7. **Cost tracking**: Log token usage per case to optimize long-running sessions
+8. **Streaming tool result summaries**: Show users what each tool found, not just that it was called
+
+## Production Architecture Notes
+
+For production deployment:
+- **Auth**: Replace mock user selector with Okta OIDC (user identity from JWT)
+- **Storage**: PostgreSQL for case store + audit log; Redis for session cache
+- **Channels**: Slack Bolt app + Teams bot + web chat all hit the same Conversation Service
+- **ITSM**: Escalation creates ServiceNow incidents via REST API
+- **Observability**: Phoenix → production Phoenix Cloud or self-hosted
+- **Deployment**: Containerized FastAPI on Cloud Run / ECS; Vite build on CDN

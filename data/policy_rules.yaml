@@ -1,0 +1,129 @@
+actions:
+  unlock_okta_account:
+    description: "Unlock a user's Okta account that has been locked due to failed login attempts"
+    allowed_for_agent: true
+    requires_confirmation: true
+    requires_user_identity_verified: true
+    prerequisites:
+      - "account_status must be LOCKED_OUT"
+      - "okta service must be healthy"
+      - "no security flag on the lockout"
+    audit_required: true
+    risk_level: low
+
+  generate_password_reset_link:
+    description: "Send a password reset email to the user"
+    allowed_for_agent: true
+    requires_confirmation: true
+    requires_user_identity_verified: true
+    prerequisites:
+      - "okta service must be healthy"
+      - "user account must be ACTIVE or PASSWORD_EXPIRED or LOCKED_OUT"
+    audit_required: true
+    risk_level: low
+
+  reset_mfa:
+    description: "Reset a user's MFA enrollment (allows re-enrollment)"
+    allowed_for_agent: false
+    reason: "MFA reset is a high-privilege action that requires IT admin verification of user identity via phone/video call"
+    requires_human: true
+    requires:
+      - "it_admin_identity_verification"
+    risk_level: high
+
+  submit_access_request:
+    description: "Submit an access provisioning request for a user"
+    allowed_for_agent: true
+    requires_confirmation: true
+    auto_grantable_resources:
+      - resource: "snowflake_dev"
+        eligible_departments: ["data_engineering", "data_analytics", "data_science", "software_engineering", "devops"]
+        ineligible_if: ["probationary"]
+      - resource: "snowflake_staging"
+        eligible_departments: ["data_engineering", "data_analytics", "data_science"]
+        ineligible_if: ["probationary"]
+        requires_manager_notification: true
+      - resource: "grafana_viewer"
+        eligible_departments: ["*"]
+        ineligible_if: []
+      - resource: "grafana_editor"
+        eligible_departments: ["data_engineering", "data_analytics", "data_science", "software_engineering", "devops"]
+        ineligible_if: []
+        requires_manager_notification: true
+      - resource: "jira_software"
+        eligible_departments: ["*"]
+        ineligible_if: []
+      - resource: "github_read"
+        eligible_departments: ["software_engineering", "data_engineering", "devops"]
+        ineligible_if: []
+    requires_human_approval_resources:
+      - resource: "snowflake_prod_read"
+        requires:
+          - "manager_approval"
+          - "data_platform_owner_approval"
+        eligible_levels: ["L4", "L5", "L6", "L7", "M1", "M2", "M3"]
+      - resource: "snowflake_prod_write"
+        requires:
+          - "manager_approval"
+          - "data_platform_owner_approval"
+          - "ciso_approval"
+        eligible_levels: ["L6", "L7", "M2", "M3"]
+      - resource: "grafana_admin"
+        requires:
+          - "it_manager_approval"
+          - "team_lead_approval"
+      - resource: "github_admin"
+        requires:
+          - "engineering_manager_approval"
+      - resource: "production_database_write"
+        requires:
+          - "cto_approval"
+          - "ciso_approval"
+    audit_required: true
+    risk_level: medium
+
+  create_human_handoff:
+    description: "Create a structured escalation ticket and notify the human IT team"
+    allowed_for_agent: true
+    requires_confirmation: false
+    audit_required: true
+    risk_level: low
+
+  declare_network_incident:
+    description: "Declare a network incident and page the network team"
+    allowed_for_agent: false
+    reason: "Incident declaration requires human judgment and network team coordination"
+    requires_human: true
+    risk_level: high
+
+escalation_triggers:
+  - condition: "tool_calls_exceeded"
+    threshold: 5
+    action: "escalate_with_summary"
+  - condition: "conflicting_tool_results"
+    action: "escalate_with_findings"
+  - condition: "security_event_suspected"
+    action: "immediate_escalate"
+  - condition: "consecutive_failed_resolution_attempts"
+    threshold: 2
+    action: "escalate_with_summary"
+  - condition: "multi_system_failure"
+    action: "escalate_with_incident_declaration"
+  - condition: "user_explicitly_requests_human"
+    action: "immediate_escalate"
+
+guardrails:
+  max_tool_calls_per_turn: 5
+  max_turns_before_escalation: 10
+  require_evidence_for_claims: true
+  disallow_guessing: true
+  sensitive_fields_to_mask:
+    - "password"
+    - "token"
+    - "secret"
+    - "api_key"
+  allowed_action_types:
+    - "unlock_okta_account"
+    - "generate_password_reset_link"
+    - "submit_access_request"
+    - "create_human_handoff"
