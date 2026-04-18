@@ -30,7 +30,7 @@ from agents import (
     Runner, RunConfig,
     RawResponsesStreamEvent, RunItemStreamEvent, AgentUpdatedStreamEvent,
 )
-from backend.agents.agents import get_agent_by_name, get_triage_agent
+from backend.agents.agents import get_triage_agent
 from backend.db.seed import seed_all
 from backend.services.conversation_service import conversation_service
 
@@ -65,7 +65,8 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
             )
 
     # Run the conversation turn by turn so evals exercise the same app-managed
-    # replay and last-agent continuity used by the backend.
+    # replay path used by the backend while keeping the Main Agent as the
+    # only public entrypoint.
     conversation = test.get("conversation", [])
     conversation = conversation or [{"role": "user", "content": "Hello"}]
 
@@ -94,11 +95,8 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
             else:
                 runner_input = sdk_session.get_history()
 
-            current_case = conversation_service.get_case(case_id) or {}
-            starting_agent = (
-                get_agent_by_name(current_case.get("current_agent_name"))
-                or get_triage_agent()
-            )
+            starting_agent = get_triage_agent()
+            public_agent_name = starting_agent.name
 
             result = Runner.run_streamed(
                 starting_agent=starting_agent,
@@ -107,9 +105,11 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
             )
 
             turn_response = ""
+            current_agent_name = public_agent_name
             async for event in result.stream_events():
                 if isinstance(event, AgentUpdatedStreamEvent):
                     agent_name = event.new_agent.name
+                    current_agent_name = agent_name
                     if agent_name not in agents_used:
                         agents_used.append(agent_name)
                     if agent_name == "Escalation Agent":
@@ -126,7 +126,7 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
                     evt_data = event.data
                     if getattr(evt_data, "type", "") == "response.output_text.delta":
                         delta = getattr(evt_data, "delta", "")
-                        if delta:
+                        if delta and current_agent_name == public_agent_name:
                             turn_response += delta
 
             if turn_response:
@@ -134,7 +134,7 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
             conversation_service.replace_session_items(session_id, result.to_input_list())
             conversation_service.update_case(
                 case_id,
-                current_agent_name=result.last_agent.name,
+                current_agent_name=public_agent_name,
             )
             full_response = turn_response
 

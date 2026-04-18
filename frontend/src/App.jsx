@@ -1,24 +1,151 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
+import ToolActivityPanel from './ToolActivityPanel'
+import { mergeToolEvent, normalizeToolEvent } from './toolActivity'
+
+// ── Escalation Ticket Card ────────────────────────────────────────────────
+const URGENCY_CONFIG = {
+  high:   { label: 'HIGH',   color: '#ef4444', bg: 'rgba(239,68,68,0.12)',   icon: '🔴' },
+  medium: { label: 'MEDIUM', color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', icon: '🟡' },
+  low:    { label: 'LOW',    color: '#22c55e', bg: 'rgba(34,197,94,0.12)',  icon: '🟢' },
+}
+
+function EscalationCard({ esc }) {
+  const [expanded, setExpanded] = useState(false)
+  const urgency = URGENCY_CONFIG[esc.urgency] || URGENCY_CONFIG.medium
+  const profile = esc.user_profile || {}
+  const steps = esc.recommended_next_steps_for_human || []
+  const findings = esc.findings || []
+  const toolsUsed = esc.tools_used || []
+  const convSummary = esc.conversation_summary || []
+  const actionsAttempted = esc.actions_attempted || []
+
+  return (
+    <div className="escalation-card">
+      {/* Header */}
+      <div className="esc-card-header">
+        <div className="esc-card-title">
+          <span className="esc-icon">🚨</span>
+          <span>Human Specialist Notified</span>
+        </div>
+        <div className="esc-badges">
+          <span className="esc-urgency-badge" style={{ background: urgency.bg, color: urgency.color, borderColor: urgency.color }}>
+            {urgency.icon} {urgency.label}
+          </span>
+          <span className="esc-ticket-id">{esc.handoff_id}</span>
+        </div>
+      </div>
+
+      {/* Queue + Summary */}
+      <div className="esc-card-summary">
+        <div className="esc-queue-row">
+          <span className="esc-label">Assigned to</span>
+          <span className="esc-queue-badge">{esc.assigned_queue || 'IT General Support'}</span>
+        </div>
+        {esc.user_summary && (
+          <div className="esc-summary-text">{esc.user_summary}</div>
+        )}
+      </div>
+
+      {/* Toggle details */}
+      <button className="esc-expand-btn" onClick={() => setExpanded(e => !e)}>
+        {expanded ? '▲ Hide handoff details' : '▼ View full handoff package'}
+      </button>
+
+      {expanded && (
+        <div className="esc-details">
+
+          {/* User Profile */}
+          {Object.keys(profile).length > 0 && (
+            <div className="esc-section">
+              <div className="esc-section-title">👤 User Profile</div>
+              <div className="esc-profile-grid">
+                {profile.name       && <div className="esc-profile-row"><span>Name</span><span>{profile.name}</span></div>}
+                {profile.email      && <div className="esc-profile-row"><span>Email</span><span>{profile.email}</span></div>}
+                {profile.department && <div className="esc-profile-row"><span>Department</span><span>{profile.department}</span></div>}
+                {profile.role       && <div className="esc-profile-row"><span>Role</span><span>{profile.role}</span></div>}
+                {profile.location   && <div className="esc-profile-row"><span>Location</span><span>{profile.location}</span></div>}
+              </div>
+            </div>
+          )}
+
+          {/* Conversation summary */}
+          {convSummary.length > 0 && (
+            <div className="esc-section">
+              <div className="esc-section-title">💬 Conversation Summary</div>
+              <ul className="esc-list">
+                {convSummary.map((pt, i) => <li key={i}>{pt}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {/* Tools used */}
+          {toolsUsed.length > 0 && (
+            <div className="esc-section">
+              <div className="esc-section-title">🛠️ Tools Used</div>
+              <ul className="esc-list mono">
+                {toolsUsed.map((t, i) => <li key={i}>{t}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {/* Findings */}
+          {findings.length > 0 && (
+            <div className="esc-section">
+              <div className="esc-section-title">🔍 Findings</div>
+              <ul className="esc-list">
+                {findings.map((f, i) => <li key={i}>{f}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {/* Actions attempted */}
+          {actionsAttempted.length > 0 && (
+            <div className="esc-section">
+              <div className="esc-section-title">⚡ Actions Attempted</div>
+              <ul className="esc-list">
+                {actionsAttempted.map((a, i) => <li key={i}>{a}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {/* Why escalated */}
+          {esc.why_escalated && (
+            <div className="esc-section">
+              <div className="esc-section-title">⚠️ Why Escalated</div>
+              <div className="esc-why-text">{esc.why_escalated}</div>
+            </div>
+          )}
+
+          {/* Next steps for human */}
+          {steps.length > 0 && (
+            <div className="esc-section">
+              <div className="esc-section-title">📋 Recommended Next Steps for Specialist</div>
+              <ol className="esc-list ordered">
+                {steps.map((s, i) => <li key={i}>{s}</li>)}
+              </ol>
+            </div>
+          )}
+
+        </div>
+      )}
+
+      <div className="esc-card-footer">
+        Ticket created {esc.created_at ? new Date(esc.created_at).toLocaleTimeString() : 'just now'} · You will not need to repeat yourself
+      </div>
+    </div>
+  )
+}
 
 const API_BASE = '/api'
 
 // ── Agent badge config ─────────────────────────────────────────────────────
 const AGENT_CONFIG = {
-  'Triage Agent':     { icon: '🔍', color: 'account',    label: 'Triage' },
+  'Main Agent':       { icon: '🔍', color: 'account',    label: 'Main' },
   'Account Agent':    { icon: '🔐', color: 'account',    label: 'Account' },
   'Network Agent':    { icon: '🌐', color: 'network',    label: 'Network' },
   'Permission Agent': { icon: '🔑', color: 'permission', label: 'Permissions' },
   'Escalation Agent': { icon: '🚨', color: 'escalation', label: 'Escalating' },
-}
-
-const TOOL_ICONS = {
-  tool_search_kb:                  { icon: '📚', label: 'Searching KB' },
-  tool_check_system_status:        { icon: '💻', label: 'Checking Status' },
-  tool_lookup_user:                { icon: '👤', label: 'Looking Up User' },
-  tool_get_user_access:            { icon: '🔑', label: 'Checking Access' },
-  tool_search_resolution_history:  { icon: '🗂', label: 'Checking History' },
-  tool_execute_action:             { icon: '⚡', label: 'Executing Action' },
 }
 
 const QUICK_PROMPTS = [
@@ -37,6 +164,17 @@ function getInitials(name) {
 
 function formatTime(date) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+function formatTimestamp(value) {
+  if (!value) return '—'
+  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+function formatDuration(durationMs) {
+  if (durationMs === null || durationMs === undefined) return 'Running'
+  if (durationMs < 1000) return `${durationMs} ms`
+  return `${(durationMs / 1000).toFixed(2)} s`
 }
 
 function getAgentBadgeClass(agentName) {
@@ -59,9 +197,9 @@ export default function App() {
   const [messages, setMessages] = useState([])
   const [inputText, setInputText] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [sessionId, setSessionId] = useState(() => localStorage.getItem('it_session_id') || '')
+  const [sessionId, setSessionId] = useState('')
   const [caseId, setCaseId] = useState('')
-  const [currentAgent, setCurrentAgent] = useState('Triage Agent')
+  const [currentAgent, setCurrentAgent] = useState('Main Agent')
   const [systemStatus, setSystemStatus] = useState(null)
   const [phoenixUrl, setPhoenixUrl] = useState(null)
   const [showTools, setShowTools] = useState({})  // messageId -> bool
@@ -97,6 +235,27 @@ export default function App() {
     const u = users.find(u => u.user_id === selectedUserId)
     setSelectedUser(u || null)
   }, [selectedUserId, users])
+
+  const fetchSessionTimeline = useCallback(async (targetSessionId, assistantMsgId) => {
+    if (!targetSessionId || !assistantMsgId) return
+    try {
+      const resp = await fetch(`${API_BASE}/session/${targetSessionId}/timeline`)
+      if (!resp.ok) return
+      const data = await resp.json()
+      const toolEvents = data.tool_events || []
+      setMessages(prev => prev.map(msg => {
+        if (msg.id !== assistantMsgId || !msg.tools?.length) return msg
+        const tools = msg.tools.map(tool => {
+          const matched = toolEvents.find(event => event.tool_call_id === tool.toolCallId)
+          if (!matched) return tool
+          return mergeToolEvent(tool, matched)
+        })
+        return { ...msg, tools }
+      }))
+    } catch {
+      // Timeline refresh is best-effort; streaming state is the primary source.
+    }
+  }, [])
 
   // ── Send message ─────────────────────────────────────────────────────
   const sendMessage = useCallback(async (text) => {
@@ -183,14 +342,14 @@ export default function App() {
       ))
       inputRef.current?.focus()
     }
-  }, [isLoading, sessionId, selectedUserId, selectedUser, currentAgent])
+  }, [isLoading, sessionId, selectedUserId, selectedUser, currentAgent, fetchSessionTimeline])
 
-  const handleStreamEvent = (evt, assistantMsgId) => {
+  const handleStreamEvent = useCallback((evt, assistantMsgId) => {
     switch (evt.type) {
       case 'session':
         if (evt.session_id) {
           setSessionId(evt.session_id)
-          localStorage.setItem('it_session_id', evt.session_id)
+          fetchSessionTimeline(evt.session_id, assistantMsgId)
         }
         if (evt.case_id) setCaseId(evt.case_id)
         break
@@ -207,7 +366,7 @@ export default function App() {
             const changeMsg = {
               id: `change_${Date.now()}`,
               role: 'agent_change',
-              fromAgent: prev[idx]?.agentName || 'Triage Agent',
+              fromAgent: prev[idx]?.agentName || 'Main Agent',
               toAgent: evt.agent,
               time: new Date(),
             }
@@ -230,16 +389,49 @@ export default function App() {
       case 'tool_call':
         setMessages(prev => prev.map(m =>
           m.id === assistantMsgId
-            ? { ...m, tools: [...(m.tools || []), { name: evt.tool, agent: evt.agent, input: evt.input }] }
+            ? {
+                ...m,
+                tools: [
+                  ...(m.tools || []),
+                  {
+                    ...normalizeToolEvent(evt),
+                  },
+                ],
+              }
+            : m
+        ))
+        break
+
+      case 'tool_result':
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                tools: (m.tools || []).map(tool =>
+                  tool.toolCallId === evt.tool_call_id
+                    ? mergeToolEvent(tool, evt)
+                    : tool
+                ),
+              }
+            : m
+        ))
+        break
+
+      case 'escalation':
+        // Attach the structured handoff data to the current assistant message
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMsgId
+            ? { ...m, escalation: evt }
             : m
         ))
         break
 
       case 'done':
-        setCurrentAgent(evt.agent || 'Triage Agent')
+        setCurrentAgent(evt.agent || 'Main Agent')
+        fetchSessionTimeline(evt.session_id || sessionId, assistantMsgId)
         break
     }
-  }
+  }, [fetchSessionTimeline, sessionId])
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -249,11 +441,10 @@ export default function App() {
   }
 
   const newSession = () => {
-    localStorage.removeItem('it_session_id')
     setSessionId('')
     setCaseId('')
     setMessages([])
-    setCurrentAgent('Triage Agent')
+    setCurrentAgent('Main Agent')
     inputRef.current?.focus()
   }
 
@@ -305,16 +496,8 @@ export default function App() {
             <div className="msg-bubble">{msg.content}</div>
           ) : (
             <>
-              {isEscalation && msg.content && (
-                <div className="escalation-banner">
-                  <div className="escalation-banner-header">
-                    🚨 Escalating to Human IT Specialist
-                  </div>
-                  <div className="escalation-banner-body">
-                    A specialist has been notified with full context of our investigation.
-                    You won't need to repeat yourself.
-                  </div>
-                </div>
+              {msg.escalation && (
+                <EscalationCard esc={msg.escalation} />
               )}
               <div className="msg-bubble">
                 {msg.content ? (
@@ -338,29 +521,11 @@ export default function App() {
 
           {/* Tool Activity */}
           {hasTools && (
-            <div className="tool-activity">
-              <div
-                className="tool-activity-toggle"
-                onClick={() => toggleTools(msg.id)}
-              >
-                <span>⚙</span>
-                <span>{msg.tools.length} tool call{msg.tools.length > 1 ? 's' : ''}</span>
-                <span>{showTools[msg.id] ? '▲' : '▼'}</span>
-              </div>
-              {showTools[msg.id] && (
-                <div className="tool-chips">
-                  {msg.tools.map((t, i) => {
-                    const tc = TOOL_ICONS[t.name] || { icon: '🔧', label: t.name }
-                    return (
-                      <div key={i} className="tool-chip">
-                        <span className="tool-chip-icon">{tc.icon}</span>
-                        <span>{tc.label}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+            <ToolActivityPanel
+              tools={msg.tools}
+              expanded={!!showTools[msg.id]}
+              onToggle={() => toggleTools(msg.id)}
+            />
           )}
         </div>
       </div>

@@ -7,10 +7,11 @@ python-dotenv==1.2.2
 # OpenAI Agents SDK
 openai-agents==0.14.1
 
-# Arize Platform tracing
-arize-otel==0.12.0
+# Phoenix tracing
+arize-phoenix-otel==0.15.0
+openinference-instrumentation==0.1.46
 openinference-instrumentation-openai==0.1.44
-openinference-instrumentation-openai-agents==1.4.1
+openinference-instrumentation-openai-agents==1.4.0
 opentelemetry-sdk==1.41.0
 opentelemetry-exporter-otlp==1.41.0
 

@@ -50,3 +50,44 @@ Escalate if:
 - User is requesting access that violates policy (document the violation clearly)
 - Resource not in standard policy list
 - User insists on access they're not eligible for
+- Approval chain requires human action (prod_write, PII, financial data)
+
+When escalation is needed, return a structured escalation report to the Main Agent in this format — be as detailed as possible so the Escalation Agent can build a complete handoff package:
+
+```
+ESCALATION REQUIRED
+
+user_summary: <one sentence: who is affected, what access is needed, urgency>
+user_profile:
+  - user_id: <value>
+  - name: <value>
+  - email: <value>
+  - department: <value>
+  - location: <value>
+  - role: <value>
+conversation_summary:
+  - <key point from conversation 1>
+  - <key point 2>
+  - <key point 3>
+tools_used:
+  - lookup_user → department=<value>, level=<value>, probationary=<value>
+  - get_user_access → current access: <list>
+  - search_kb → <policy article found or not>
+  - search_resolution_history → <similar cases or not>
+findings:
+  - <confirmed fact 1, e.g.: User is L3 Sales — not eligible for snowflake_prod_write>
+  - <confirmed fact 2>
+actions_attempted:
+  - <what was explained or offered>
+why_escalated: <single clear reason — be specific>
+recommended_next_steps_for_human:
+  - <step 1>
+  - <step 2>
+  - <step 3>
+urgency: <high | medium | low>
+issue_type: access_permission
+target_queue: IT-Access-Team
+```
+
+Do NOT include vague phrases. Every field should be specific enough that a human IT specialist reading it cold can act immediately.
+

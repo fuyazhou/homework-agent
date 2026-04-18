@@ -220,6 +220,49 @@ def init_db():
             "ON session_items(session_id, seq)"
         )
 
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tool_events (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                tool_call_id    TEXT NOT NULL UNIQUE,
+                session_id      TEXT NOT NULL,
+                case_id         TEXT NOT NULL,
+                turn_index      INTEGER NOT NULL,
+                sequence        INTEGER NOT NULL,
+                agent_name      TEXT NOT NULL,
+                tool_name       TEXT NOT NULL,
+                input_preview   TEXT,
+                output_preview  TEXT,
+                status          TEXT NOT NULL DEFAULT 'started',
+                started_at      TEXT NOT NULL,
+                ended_at        TEXT,
+                duration_ms     INTEGER,
+                trace_id        TEXT,
+                parent_span_id  TEXT,
+                tool_span_id    TEXT,
+                kind            TEXT,
+                display_label   TEXT,
+                parent_tool_call_id TEXT,
+                scope_agent     TEXT,
+                summary_json    TEXT,
+                error_text      TEXT,
+                created_at      TEXT DEFAULT (datetime('now'))
+            )
+        """)
+        if not _column_exists(conn, "tool_events", "kind"):
+            cur.execute("ALTER TABLE tool_events ADD COLUMN kind TEXT")
+        if not _column_exists(conn, "tool_events", "display_label"):
+            cur.execute("ALTER TABLE tool_events ADD COLUMN display_label TEXT")
+        if not _column_exists(conn, "tool_events", "parent_tool_call_id"):
+            cur.execute("ALTER TABLE tool_events ADD COLUMN parent_tool_call_id TEXT")
+        if not _column_exists(conn, "tool_events", "scope_agent"):
+            cur.execute("ALTER TABLE tool_events ADD COLUMN scope_agent TEXT")
+        if not _column_exists(conn, "tool_events", "summary_json"):
+            cur.execute("ALTER TABLE tool_events ADD COLUMN summary_json TEXT")
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tool_events_session_turn_seq "
+            "ON tool_events(session_id, turn_index, sequence)"
+        )
+
         # ── Audit Log ────────────────────────────────────────────────────────
         cur.execute("""
             CREATE TABLE IF NOT EXISTS audit_log (

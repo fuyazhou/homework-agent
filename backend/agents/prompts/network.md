@@ -38,8 +38,47 @@ Before diagnosing, you need:
 - US-East: vpn-use2.company.com
 
 ## Escalation Triggers
-Escalate via handoff to Escalation Agent if:
+Recommend escalation back to the Main Agent if:
 - 3+ users in same location affected (office network incident)
 - All troubleshooting steps followed and issue persists
 - Post-maintenance issue affecting VPN certificates
 - Cannot determine root cause after 3 investigation steps
+
+When escalation is needed, return a structured escalation report to the Main Agent in this format — be as detailed as possible so the Escalation Agent can build a complete handoff package:
+
+```
+ESCALATION REQUIRED
+
+user_summary: <one sentence: who is affected, what the problem is, urgency>
+user_profile:
+  - user_id: <value>
+  - name: <value>
+  - email: <value>
+  - department: <value>
+  - location: <value>
+  - role: <value>
+conversation_summary:
+  - <key point from conversation 1>
+  - <key point 2>
+  - <key point 3>
+tools_used:
+  - check_system_status(vpn, region) → <incident found or healthy>
+  - lookup_user → location=<value>, vpn_client=<value>, os=<value>
+  - search_kb → <article found or not>
+  - search_resolution_history → <similar cases found or not>
+findings:
+  - <confirmed fact 1 from tool results>
+  - <confirmed fact 2>
+actions_attempted:
+  - <what was tried or suggested>
+why_escalated: <single clear reason — be specific>
+recommended_next_steps_for_human:
+  - <step 1>
+  - <step 2>
+  - <step 3>
+urgency: <high | medium | low>
+issue_type: vpn_network
+target_queue: IT-Network-Team
+```
+
+Do NOT include vague phrases. Every field should be specific enough that a human IT specialist reading it cold can act immediately.

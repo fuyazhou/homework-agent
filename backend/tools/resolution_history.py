@@ -5,6 +5,35 @@ Tool: search_resolution_history — searches past resolved IT cases.
 import json
 from typing import Optional, List
 from backend.db.database import get_connection
+from backend.services.llm_client import chat_completion
+
+
+def _expand_symptoms_with_llm(symptoms: List[str], issue_type: Optional[str] = None) -> List[str]:
+    """
+    Use an LLM to expand symptoms into more searchable terms.
+    """
+    system_prompt = """
+    You are an IT support expert. Given a list of symptoms and an optional issue type, 
+    generate a list of related technical keywords and phrases that would help search 
+    a historical database of resolved cases.
+    Return a JSON object with a 'terms' key containing a list of strings.
+    """
+    
+    query = f"Symptoms: {', '.join(symptoms)}"
+    if issue_type:
+        query += f"\nIssue Type: {issue_type}"
+        
+    try:
+        response_text = chat_completion([
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": query}
+        ], response_format={"type": "json_object"})
+        
+        data = json.loads(response_text)
+        return list(set(symptoms + data.get("terms", [])))
+    except Exception as e:
+        print(f"[TOOL: search_resolution_history] LLM symptom expansion failed: {e}")
+        return symptoms
 
 
 def search_resolution_history(
@@ -24,8 +53,9 @@ def search_resolution_history(
     try:
         cur = conn.cursor()
 
-        # Build FTS query from symptoms
-        query_terms = " ".join(symptoms) if symptoms else ""
+        # Build FTS query from symptoms (expanded by LLM)
+        expanded_symptoms = _expand_symptoms_with_llm(symptoms, issue_type)
+        query_terms = " OR ".join([f'"{s}"' for s in expanded_symptoms if s])
 
         rows = []
         if query_terms.strip():
@@ -84,6 +114,11 @@ def search_resolution_history(
         escalation_likelihood = (
             escalation_count / len(similar_cases) if similar_cases else 0.0
         )
+
+        print(f"[TOOL: search_resolution_history] Found {len(similar_cases)} similar historical cases.")
+        for idx, case in enumerate(similar_cases):
+            print(f"  - Case {idx+1}: {case['case_id']} (Type: {case['issue_type']}, Escalated: {case['escalated']})")
+            print(f"    Resolution: {case.get('resolution', 'N/A')[:100]}...")
 
         return {
             "query_symptoms": symptoms,

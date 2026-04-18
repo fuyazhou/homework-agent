@@ -22,7 +22,7 @@ These domains were intentionally chosen because they **require multi-source reas
 | Multi-turn context | ❌ | ✅ App-managed replay state + CaseState |
 | Tool invocation | ❌ | ✅ 6 tools |
 | Multi-source reasoning | ❌ | ✅ KB + Status + User Directory + Policy + History |
-| Specialist routing | ❌ | ✅ 5 agents with handoffs |
+| Specialist routing | ❌ | ✅ Main Agent orchestrates 4 specialist agent-tools |
 | Action execution | ❌ | ✅ Whitelisted with confirmation gates |
 | Resolution vs. escalation judgment | ❌ | ✅ Policy engine + decision matrix |
 | Audit trail | ❌ | ✅ Full audit log |
@@ -40,9 +40,11 @@ FastAPI Gateway (main.py)
 Conversation Service (SQLite session + CaseState)
        │
        ▼
-Triage Agent ──handoff──► Account Agent  ──handoff──► Escalation Agent
-              ──handoff──► Network Agent  ──handoff──► Escalation Agent
-              ──handoff──► Permission Agent ─handoff──► Escalation Agent
+Main Agent (manager)
+  ├── tool: consult_account_agent ──► Account Agent
+  ├── tool: consult_network_agent ──► Network Agent
+  ├── tool: consult_permission_agent ──► Permission Agent
+  └── tool: consult_escalation_agent ──► Escalation Agent
        │
        ▼ (all agents share)
 Tool Layer
@@ -62,11 +64,17 @@ Arize Phoenix (embedded tracing)
 
 | Layer | Storage | Contents |
 |-------|---------|---------|
-| **Turn memory** | SQLite transcript + replay-ready SDK items | Conversation history plus tool/handoff continuity |
+| **Turn memory** | SQLite transcript + replay-ready SDK items | Conversation history plus tool/agent continuity |
 | **Case memory** | SQLite `cases` table | issue_type, urgency, tools_tried, findings, actions_taken |
 | **Operational memory** | SQLite `resolution_history` | 20 historical cases searchable by FTS5 |
 
 Case memory and conversation memory are **intentionally separate** to avoid context pollution, reduce cost, and enable structured auditing independent of LLM context.
+
+## Session Behavior
+
+- Session state is stored in-memory in the active browser tab only.
+- Opening a new browser tab/window starts an empty conversation from zero context.
+- Clicking `New Session` clears the current window state and starts a fresh backend session on the next message.
 
 ## Data Sources
 
@@ -187,7 +195,7 @@ Expected: **9+/12 pass rate** (some cases require good LLM reasoning so ±1 is n
 Phoenix tracing automatically captures:
 - Every LLM call (input tokens, output tokens, model, latency)
 - Every tool call (function name, arguments, result)
-- Every agent handoff (from agent → to agent)
+- Every active agent change event (main or specialist execution)
 - Session-level trace grouping
 
 Open the Phoenix UI link printed at startup (default: `http://localhost:6006`).
@@ -197,16 +205,16 @@ Open the Phoenix UI link printed at startup (default: `http://localhost:6006`).
 | Decision | Rationale |
 |----------|-----------|
 | SQLite for all data | Local-first for demo; PostgreSQL swap is trivial |
-| OpenAI Agents SDK handoffs | Natural fit for triage → specialist routing; SDK manages state propagation |
-| App-managed replay state | Keeps tool/handoff continuity local while preserving a separate transcript and case audit trail |
-| FTS5 for KB + history search | Fast, dependency-free semantic search; could be replaced with embeddings for better semantic matching |
+| OpenAI Agents SDK agents-as-tools | Main-agent manager orchestration keeps user interaction centralized |
+| App-managed replay state | Keeps tool/agent continuity local while preserving a separate transcript and case audit trail |
+| Hybrid KB search + FTS5 history search | KB uses SQLite FTS5 plus query normalization, synonym expansion, and lexical reranking; embeddings remain optional future work |
 | Streaming over SSE | Better UX for demo; reveals agent reasoning in real time |
 | Separate CaseState from conversation | Structured data shouldn't live only in LLM context; enables auditing and guardrails |
 | Mock user identity in UI | SSO unavailable in local demo; Okta OIDC trivially maps user_id in production |
 
 ## What I Would Improve With More Time
 
-1. **Semantic KB search**: Add OpenAI `text-embedding-3-small` embeddings for vector similarity search instead of FTS5
+1. **Embedding-backed KB retrieval**: Layer semantic embeddings on top of the current local hybrid search for stronger recall on larger corpora
 2. **Multi-turn eval**: Test full 5-turn conversations, not just first-turn triage
 3. **Real-time system status**: Poll a mock REST endpoint instead of seeded SQLite
 4. **Slack/Teams channel**: Add a Bolt-based Slack app as an alternative to web chat

@@ -28,7 +28,7 @@ ensure_env() {
     error "Please edit .env and set OPENAI_API_KEY, then rerun ./start.sh up"
   fi
 
-  if ! rg -n "^OPENAI_API_KEY=" ".env" >/dev/null 2>&1; then
+  if ! grep -q "^OPENAI_API_KEY=" ".env" >/dev/null 2>&1; then
     error ".env is missing OPENAI_API_KEY"
   fi
 }
@@ -40,6 +40,7 @@ compose_up() {
   success "Services started."
   echo "App URL: http://localhost"
   echo "API URL: http://localhost/api/health"
+  echo "Phoenix UI: http://localhost:6006"
 }
 
 compose_down() {
@@ -65,6 +66,7 @@ compose_ps() {
 compose_health() {
   curl -sS "http://localhost/api/health"
   echo
+  echo "Phoenix UI: http://localhost:6006"
 }
 
 COMMAND="${1:-up}"

@@ -9,7 +9,7 @@ and other structured state without relying on raw text history alone.
 
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Optional
 from pathlib import Path
 
@@ -87,6 +87,10 @@ def _to_jsonable(value: Any) -> Any:
     if hasattr(value, "model_dump"):
         return _to_jsonable(value.model_dump(mode="json"))
     return value
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 class ConversationService:
@@ -175,7 +179,7 @@ class ConversationService:
             for field in ("slots", "hypotheses", "tools_tried", "findings", "actions_taken", "handoff_package"):
                 if field in updates and isinstance(updates[field], (dict, list)):
                     updates[field] = json.dumps(updates[field])
-            updates["updated_at"] = datetime.utcnow().isoformat() + "Z"
+            updates["updated_at"] = _utc_now_iso()
             set_clause = ", ".join(f"{k} = ?" for k in updates)
             values = list(updates.values()) + [case_id]
             conn.execute(f"UPDATE cases SET {set_clause} WHERE case_id = ?", values)
@@ -219,6 +223,154 @@ class ConversationService:
     def close_case(self, case_id: str, status: str = "resolved") -> None:
         self.update_case(case_id, status=status)
 
+    def create_tool_event(
+        self,
+        *,
+        tool_call_id: str,
+        session_id: str,
+        case_id: str,
+        turn_index: int,
+        sequence: int,
+        agent_name: str,
+        tool_name: str,
+        input_preview: str,
+        started_at: str,
+        trace_id: Optional[str] = None,
+        parent_span_id: Optional[str] = None,
+        tool_span_id: Optional[str] = None,
+        kind: Optional[str] = None,
+        display_label: Optional[str] = None,
+        parent_tool_call_id: Optional[str] = None,
+        scope_agent: Optional[str] = None,
+        summary_json: Optional[str] = None,
+    ) -> None:
+        conn = get_connection()
+        try:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO tool_events (
+                    tool_call_id, session_id, case_id, turn_index, sequence, agent_name,
+                    tool_name, input_preview, status, started_at, trace_id, parent_span_id,
+                    tool_span_id, kind, display_label, parent_tool_call_id, scope_agent,
+                    summary_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'started', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tool_call_id,
+                    session_id,
+                    case_id,
+                    turn_index,
+                    sequence,
+                    agent_name,
+                    tool_name,
+                    input_preview,
+                    started_at,
+                    trace_id,
+                    parent_span_id,
+                    tool_span_id,
+                    kind,
+                    display_label,
+                    parent_tool_call_id,
+                    scope_agent,
+                    summary_json,
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def complete_tool_event(
+        self,
+        *,
+        tool_call_id: str,
+        output_preview: str,
+        ended_at: str,
+        duration_ms: int,
+        status: str = "completed",
+        error_text: Optional[str] = None,
+        tool_span_id: Optional[str] = None,
+        summary_json: Optional[str] = None,
+    ) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            conn.execute(
+                """
+                UPDATE tool_events
+                SET output_preview = ?,
+                    ended_at = ?,
+                    duration_ms = ?,
+                    status = ?,
+                    error_text = ?,
+                    tool_span_id = COALESCE(?, tool_span_id),
+                    summary_json = COALESCE(?, summary_json)
+                WHERE tool_call_id = ?
+                """,
+                (
+                    output_preview,
+                    ended_at,
+                    duration_ms,
+                    status,
+                    error_text,
+                    tool_span_id,
+                    summary_json,
+                    tool_call_id,
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return self.get_tool_event(tool_call_id)
+
+    def get_tool_event(self, tool_call_id: str) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT * FROM tool_events WHERE tool_call_id = ?",
+                (tool_call_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            event = dict(row)
+            if event.get("summary_json"):
+                try:
+                    event["summary"] = json.loads(event["summary_json"])
+                except json.JSONDecodeError:
+                    event["summary"] = None
+            else:
+                event["summary"] = None
+            return event
+        finally:
+            conn.close()
+
+    def get_tool_events(self, session_id: str) -> list[dict]:
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT * FROM tool_events
+                WHERE session_id = ?
+                ORDER BY turn_index, sequence, id
+                """,
+                (session_id,),
+            )
+            events = []
+            for row in cur.fetchall():
+                event = dict(row)
+                if event.get("summary_json"):
+                    try:
+                        event["summary"] = json.loads(event["summary_json"])
+                    except json.JSONDecodeError:
+                        event["summary"] = None
+                else:
+                    event["summary"] = None
+                events.append(event)
+            return events
+        finally:
+            conn.close()
+
     def build_handoff_package(self, case_id: str, why_escalated: str,
                               recommended_steps: list[str]) -> dict:
         """Build a structured escalation handoff package."""
@@ -241,7 +393,7 @@ class ConversationService:
             "recommended_next_steps_for_human": recommended_steps,
             "turn_count": case.get("turn_count", 0),
             "created_at": case.get("created_at"),
-            "escalated_at": datetime.utcnow().isoformat() + "Z",
+            "escalated_at": _utc_now_iso(),
         }
 
 

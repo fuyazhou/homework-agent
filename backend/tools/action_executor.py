@@ -214,15 +214,23 @@ def _execute(action_type: str, payload: dict, action_id: str, cur) -> dict:
         handoff = {
             "handoff_id": f"ESC-{uuid.uuid4().hex[:6].upper()}",
             "case_id": payload.get("case_id"),
-            "user_id": payload.get("user_id"),
-            "issue_summary": payload.get("issue_summary"),
-            "urgency": payload.get("urgency", "medium"),
-            "why_escalated": payload.get("why_escalated"),
+            # ── Core structured handoff package ──────────────────────────────
+            "user_summary": payload.get("user_summary", payload.get("issue_summary", "")),
+            "user_profile": payload.get("user_profile", {}),
+            "conversation_summary": payload.get("conversation_summary", []),
+            "tools_used": payload.get("tools_used", []),
             "findings": payload.get("findings", []),
             "actions_attempted": payload.get("actions_attempted", []),
-            "recommended_next_steps": payload.get("recommended_next_steps", []),
-            "created_at": datetime.utcnow().isoformat() + "Z",
+            "why_escalated": payload.get("why_escalated", ""),
+            "recommended_next_steps_for_human": payload.get(
+                "recommended_next_steps_for_human",
+                payload.get("recommended_next_steps", []),
+            ),
+            # ── Routing metadata ─────────────────────────────────────────────
+            "urgency": payload.get("urgency", "medium"),
+            "issue_type": payload.get("issue_type"),
             "assigned_queue": _get_queue(payload.get("issue_type")),
+            "created_at": datetime.utcnow().isoformat() + "Z",
             "message": "Escalation package created. Human IT specialist has been notified.",
         }
         return handoff

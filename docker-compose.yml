@@ -1,12 +1,29 @@
 services:
+  phoenix:
+    build:
+      context: .
+      dockerfile: docker/phoenix/Dockerfile
+    ports:
+      - "6006:6006"
+      - "4317:4317"
+    volumes:
+      - phoenix-data:/phoenix
+    restart: unless-stopped
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     env_file:
       - .env
+    environment:
+      PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:4317}
+      PHOENIX_UI_BASE_URL: ${PHOENIX_UI_BASE_URL:-http://localhost:6006}
+      PHOENIX_PROJECT_NAME: ${PHOENIX_PROJECT_NAME:-it-support-agent}
     expose:
       - "8000"
+    depends_on:
+      - phoenix
     restart: unless-stopped
 
   frontend:
@@ -18,3 +35,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  phoenix-data:

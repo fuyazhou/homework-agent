@@ -2,18 +2,18 @@
 IT Support Agents — OpenAI Agents SDK implementation.
 
 Architecture:
-  Triage Agent (entry point)
-    ├── handoff → Account Agent (Okta/password/MFA/lockout)
-    ├── handoff → Network Agent (VPN/connectivity/regional outage)
-    ├── handoff → Permission Agent (access requests)
-    └── handoff → Escalation Agent (forced escalation)
+  Main Agent (entry point / manager)
+    ├── tool → Account Agent (Okta/password/MFA/lockout)
+    ├── tool → Network Agent (VPN/connectivity/regional outage)
+    ├── tool → Permission Agent (access requests)
+    └── tool → Escalation Agent (forced escalation)
 """
 
 import json
 import os
 from pathlib import Path
 from typing import Optional
-from agents import Agent, Tool, handoff, function_tool, RunContextWrapper
+from agents import Agent, function_tool
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 
@@ -43,6 +43,7 @@ def tool_search_kb(query: str, issue_type: Optional[str] = None) -> str:
         issue_type: Optional category filter: "account_login", "vpn_network", or "access_permission"
     """
     result = search_kb(query=query, issue_type=issue_type, top_k=3)
+    print(f"[AGENT: context_injection] Injecting {len(result['articles'])} articles into agent context.")
     return json.dumps(result, indent=2)
 
 
@@ -96,6 +97,7 @@ def tool_search_resolution_history(symptoms: list[str], issue_type: Optional[str
         issue_type: Optional filter: "account_login", "vpn_network", or "access_permission"
     """
     result = search_resolution_history(symptoms=symptoms, issue_type=issue_type, top_k=3)
+    print(f"[AGENT: context_injection] Injecting {len(result['similar_cases'])} historical resolutions into agent context.")
     return json.dumps(result, indent=2)
 
 
@@ -167,7 +169,6 @@ account_agent = Agent(
     model=os.getenv("OPENAI_MODEL", "gpt-4o"),
     instructions=ACCOUNT_SYSTEM_PROMPT,
     tools=ALL_TOOLS,
-    handoffs=[handoff(escalation_agent)],
 )
 
 
@@ -188,7 +189,6 @@ network_agent = Agent(
         tool_search_resolution_history,
         tool_execute_action,
     ],
-    handoffs=[handoff(escalation_agent)],
 )
 
 
@@ -209,39 +209,56 @@ permission_agent = Agent(
         tool_search_resolution_history,
         tool_execute_action,
     ],
-    handoffs=[handoff(escalation_agent)],
 )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Triage Agent (entry point)
+# Main Agent (entry point)
 # ─────────────────────────────────────────────────────────────────────────────
 
-TRIAGE_SYSTEM_PROMPT = load_prompt("triage.md")
+MAIN_SYSTEM_PROMPT = load_prompt("triage.md")
 
-triage_agent = Agent(
-    name="Triage Agent",
+main_agent = Agent(
+    name="Main Agent",
     model=os.getenv("OPENAI_MODEL", "gpt-4o"),
-    instructions=TRIAGE_SYSTEM_PROMPT,
-    tools=[tool_lookup_user],  # Can do a quick lookup if needed
-    handoffs=[
-        handoff(account_agent),
-        handoff(network_agent),
-        handoff(permission_agent),
-        handoff(escalation_agent),
+    instructions=MAIN_SYSTEM_PROMPT,
+    tools=[
+        tool_lookup_user,  # quick identity lookup
+        account_agent.as_tool(
+            tool_name="consult_account_agent",
+            tool_description="Consult Account Agent for Okta/password/MFA/lockout issues.",
+        ),
+        network_agent.as_tool(
+            tool_name="consult_network_agent",
+            tool_description="Consult Network Agent for VPN/connectivity/regional outage issues.",
+        ),
+        permission_agent.as_tool(
+            tool_name="consult_permission_agent",
+            tool_description="Consult Permission Agent for access requests and entitlement checks.",
+        ),
+        escalation_agent.as_tool(
+            tool_name="consult_escalation_agent",
+            tool_description="Consult Escalation Agent when human handoff or escalation path is required.",
+        ),
     ],
 )
 
 
 def get_triage_agent() -> Agent:
-    """Return the entry-point triage agent."""
-    return triage_agent
+    """Backward-compatible accessor for the entry-point agent."""
+    return main_agent
+
+
+def get_main_agent() -> Agent:
+    """Return the entry-point main agent."""
+    return main_agent
 
 
 def get_agent_by_name(name: Optional[str]) -> Optional[Agent]:
     """Resolve a persisted agent name back to the concrete agent instance."""
     agent_map = {
-        triage_agent.name: triage_agent,
+        main_agent.name: main_agent,
+        "Triage Agent": main_agent,  # backward compatibility for persisted legacy cases
         account_agent.name: account_agent,
         network_agent.name: network_agent,
         permission_agent.name: permission_agent,
