@@ -285,7 +285,7 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
 
     Returns:
         dict with 'articles' list, each having article_id, title, category,
-        relevant_excerpt, and match_score.
+        content, relevant_excerpt, and match_score.
     """
     import os
 
@@ -398,6 +398,7 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
                     "article_id": article["article_id"],
                     "title": article["title"],
                     "category": article["category"],
+                    "content": article["content"],
                     "relevant_excerpt": _find_excerpt(article["content"], combined_keywords + combined_synonyms),
                     "match_score": round(score, 2),
                     "matched_terms": matched_terms[:8],

@@ -2,7 +2,7 @@
 IT Support Agent — FastAPI Backend
 Main entry point for the API gateway and streaming chat.
 
-Compatible with openai-agents==0.0.13
+Compatible with openai-agents==0.14.1
 """
 
 import json
@@ -16,10 +16,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from opentelemetry import trace
-from opentelemetry.trace import Status, StatusCode
 from openinference.instrumentation import using_attributes
-from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttributes
 from pydantic import BaseModel
 
 load_dotenv()
@@ -37,11 +34,8 @@ if not os.getenv("OPENAI_API_KEY"):
         "OPENAI_API_KEY is not set. Copy .env.example to .env and add your key."
     )
 
-# ── Disable openai.agents internal trace to api.openai.com ─────────────────
-os.environ["OPENAI_AGENTS_DISABLE_TRACING"] = "true"
-
 # ── Import agents (after env is loaded) ──────────────────────────────────────
-from agents import Runner, RunConfig
+from agents import Runner, trace
 from agents import RawResponsesStreamEvent, RunItemStreamEvent, AgentUpdatedStreamEvent
 
 from backend.agents.agents import get_triage_agent
@@ -51,8 +45,7 @@ from backend.services.conversation_service import conversation_service
 from backend.services.tool_presenter import get_tool_presentation, summarize_tool_output
 from backend.tracing.phoenix_setup import setup_phoenix_tracing
 
-OTEL_TRACER = trace.get_tracer(__name__)
-APP_TRACE_NAME = "it-support-agent"
+TRACE_WORKFLOW_NAME = "it_support_chat"
 
 
 # ── App Lifespan ──────────────────────────────────────────────────────────────
@@ -178,14 +171,6 @@ def extract_text_delta(event_data) -> Optional[str]:
 
 def utc_now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
-
-
-def format_trace_id(trace_id: int) -> str:
-    return f"{trace_id:032x}"
-
-
-def format_span_id(span_id: int) -> str:
-    return f"{span_id:016x}"
 
 
 def build_tool_call_id(
@@ -405,7 +390,6 @@ async def chat(req: ChatRequest):
         tool_call_map: dict[str, dict] = {}
         active_handoff_stack: list[str] = []
         tool_sequence = len(preflight_tool_events) // 2
-        agent_span = None
         result = None
         try:
             # Emit initial metadata
@@ -420,7 +404,7 @@ async def chat(req: ChatRequest):
             trace_tags = build_trace_tags(issue_type=inferred_issue_type, agent_name=public_agent_name)
             trace_metadata = {
                 "case_id": case_id,
-                "workflow_name": "it_support_chat",
+                "workflow_name": TRACE_WORKFLOW_NAME,
                 "channel": "sse",
                 "conversation.turn": turn_index,
                 "current_agent": public_agent_name,
@@ -436,41 +420,23 @@ async def chat(req: ChatRequest):
             logger.info(f"[🧠 AGENT/LLM] Preparing to execute agent logic. Current Agent: {current_agent_name}, Session: {session_id}")
             logger.info(f"[🧠 AGENT/LLM] Agent Input Payload:\n{json.dumps(runner_input, indent=2, ensure_ascii=False)}")
 
-            with using_attributes(
-                session_id=session_id,
-                user_id=req.user_id or "",
-                metadata=trace_metadata,
-                tags=trace_tags,
+            # Trace the full chat request as one workflow, following the OpenAI Agents SDK pattern.
+            with trace(
+                workflow_name=TRACE_WORKFLOW_NAME,
+                group_id=session_id,
+                metadata=dict(trace_metadata),
             ):
-                with OTEL_TRACER.start_as_current_span(APP_TRACE_NAME) as agent_span:
-                    agent_span.set_attribute(
-                        SpanAttributes.OPENINFERENCE_SPAN_KIND,
-                        OpenInferenceSpanKindValues.AGENT.value,
-                    )
-                    agent_span.set_attribute(SpanAttributes.AGENT_NAME, public_agent_name)
-                    agent_span.set_attribute(SpanAttributes.SESSION_ID, session_id)
-                    agent_span.set_attribute(SpanAttributes.INPUT_VALUE, user_message)
-                    agent_span.set_attribute("conversation.turn", turn_index)
-                    agent_span.set_attribute("case.id", case_id)
-                    agent_span.set_attribute("case.status", case_state.get("status", "open"))
-                    agent_span.set_attribute(SpanAttributes.TAG_TAGS, trace_tags)
-                    if inferred_issue_type:
-                        agent_span.set_attribute("issue.type", inferred_issue_type)
-                    if req.user_id:
-                        agent_span.set_attribute(SpanAttributes.USER_ID, req.user_id)
-                    agent_context = agent_span.get_span_context()
-                    trace_id = format_trace_id(agent_context.trace_id)
-                    root_span_id = format_span_id(agent_context.span_id)
-
-                    # Run with full conversation history as input
+                with using_attributes(
+                    session_id=session_id,
+                    user_id=req.user_id or "",
+                    metadata=trace_metadata,
+                    tags=trace_tags,
+                ):
+                    # Run with full conversation history as input.
                     result = Runner.run_streamed(
                         starting_agent=agent,
                         input=runner_input,
-                        run_config=RunConfig(
-                            workflow_name="it_support_chat",
-                            group_id=session_id,
-                            trace_metadata={"session_id": session_id, "case_id": case_id},
-                        ),
+                        run_config=None,
                     )
 
                     async for event in result.stream_events():
@@ -516,13 +482,6 @@ async def chat(req: ChatRequest):
                                 )
                                 if issue_type_from_tool and issue_type_from_tool != inferred_issue_type:
                                     inferred_issue_type = issue_type_from_tool
-                                    trace_tags = build_trace_tags(
-                                        issue_type=inferred_issue_type,
-                                        agent_name=public_agent_name,
-                                    )
-                                    trace_metadata["issue_type"] = inferred_issue_type
-                                    agent_span.set_attribute("issue.type", inferred_issue_type)
-                                    agent_span.set_attribute(SpanAttributes.TAG_TAGS, trace_tags)
                                     if not case_state.get("issue_type"):
                                         conversation_service.update_case(case_id, issue_type=inferred_issue_type)
                                         case_state["issue_type"] = inferred_issue_type
@@ -538,31 +497,6 @@ async def chat(req: ChatRequest):
                                 )
                                 started_at = utc_now_iso()
                                 parent_tool_call_id = active_handoff_stack[-1] if active_handoff_stack else None
-                                tool_span = OTEL_TRACER.start_span(tool_name)
-                                tool_span.set_attribute(
-                                    SpanAttributes.OPENINFERENCE_SPAN_KIND,
-                                    OpenInferenceSpanKindValues.TOOL.value,
-                                )
-                                tool_span.set_attribute(SpanAttributes.TOOL_NAME, tool_name)
-                                tool_span.set_attribute(SpanAttributes.TOOL_ID, tool_call_id)
-                                tool_span.set_attribute(SpanAttributes.INPUT_VALUE, str(arguments))
-                                tool_span.set_attribute(SpanAttributes.SESSION_ID, session_id)
-                                tool_span.set_attribute("conversation.turn", turn_index)
-                                tool_span.set_attribute("case.id", case_id)
-                                tool_span.set_attribute("case.status", case_state.get("status", "open"))
-                                tool_span.set_attribute("tool.kind", tool_kind)
-                                tool_span.set_attribute("tool.display_label", display_label)
-                                if parent_tool_call_id:
-                                    tool_span.set_attribute("tool.parent_call_id", parent_tool_call_id)
-                                if inferred_issue_type:
-                                    tool_span.set_attribute("issue.type", inferred_issue_type)
-                                if req.user_id:
-                                    tool_span.set_attribute(SpanAttributes.USER_ID, req.user_id)
-                                try:
-                                    tool_span.set_attribute(SpanAttributes.TOOL_PARAMETERS, str(arguments))
-                                except Exception:
-                                    pass
-                                tool_span_id = format_span_id(tool_span.get_span_context().span_id)
                                 logger.info(
                                     f"[🛠️ TOOL] Agent '{current_agent_name}' invoked tool '{tool_name}' with arguments:\n{arguments}"
                                 )
@@ -581,13 +515,10 @@ async def chat(req: ChatRequest):
                                     "scope_agent": current_agent_name,
                                     "summary": None,
                                 }
-                                tool_state = {
+                                tool_call_map[tool_call_id] = {
                                     **tool_call,
-                                    "span": tool_span,
-                                    "tool_span_id": tool_span_id,
                                     "target_agent_name": target_agent_name,
                                 }
-                                tool_call_map[tool_call_id] = tool_state
                                 open_tool_call_ids.append(tool_call_id)
                                 if tool_kind == "agent_handoff":
                                     active_handoff_stack.append(tool_call_id)
@@ -602,9 +533,6 @@ async def chat(req: ChatRequest):
                                     tool_name=tool_name,
                                     input_preview=input_preview,
                                     started_at=started_at,
-                                    trace_id=trace_id,
-                                    parent_span_id=root_span_id,
-                                    tool_span_id=tool_span_id,
                                     kind=tool_kind,
                                     display_label=display_label,
                                     parent_tool_call_id=parent_tool_call_id,
@@ -633,7 +561,6 @@ async def chat(req: ChatRequest):
 
                                 tool_call_id = open_tool_call_ids.pop(0)
                                 tool_call = tool_call_map.get(tool_call_id, {})
-                                tool_span = tool_call.get("span")
                                 summary = summarize_tool_output(tool_call.get("tool", ""), output)
                                 ended_at = utc_now_iso()
                                 started_at = tool_call.get("started_at", ended_at)
@@ -647,18 +574,11 @@ async def chat(req: ChatRequest):
                                         * 1000
                                     ),
                                 )
-                                if tool_span is not None:
-                                    tool_span.set_attribute(SpanAttributes.OUTPUT_VALUE, str(output)[:300])
-                                    if summary and summary.get("headline"):
-                                        tool_span.set_attribute("tool.summary.headline", summary["headline"])
-                                    tool_span.set_status(Status(StatusCode.OK))
-                                    tool_span.end()
                                 persisted_tool_event = conversation_service.complete_tool_event(
                                     tool_call_id=tool_call_id,
                                     output_preview=str(output)[:300],
                                     ended_at=ended_at,
                                     duration_ms=duration_ms,
-                                    tool_span_id=tool_call.get("tool_span_id"),
                                     summary_json=json.dumps(summary) if summary else None,
                                 ) or {}
                                 yield f"data: {json.dumps({'type': 'tool_result', 'tool_call_id': tool_call_id, 'sequence': tool_call.get('sequence'), 'tool': tool_call.get('tool'), 'agent': tool_call.get('agent'), 'kind': tool_call.get('kind'), 'display_label': tool_call.get('display_label'), 'parent_tool_call_id': tool_call.get('parent_tool_call_id'), 'scope_agent': tool_call.get('scope_agent'), 'output_preview': str(output)[:300], 'ended_at': ended_at, 'duration_ms': duration_ms, 'status': persisted_tool_event.get('status', 'completed'), 'summary': summary})}\n\n"
@@ -691,14 +611,11 @@ async def chat(req: ChatRequest):
                                     except Exception as esc_err:
                                         logger.warning(f"[⚠️ ESCALATION] Could not parse handoff output: {esc_err}")
 
-                    if result is not None:
-                        assistant_content = extract_visible_assistant_output(
-                            result.to_input_list(),
-                            fallback=assistant_content,
-                        )
-                    if assistant_content:
-                        agent_span.set_attribute(SpanAttributes.OUTPUT_VALUE, assistant_content)
-                    agent_span.set_status(Status(StatusCode.OK))
+                if result is not None:
+                    assistant_content = extract_visible_assistant_output(
+                        result.to_input_list(),
+                        fallback=assistant_content,
+                    )
 
             # Persist assistant response to session history
             if assistant_content:
@@ -714,11 +631,8 @@ async def chat(req: ChatRequest):
             yield f"data: {json.dumps({'type': 'done', 'agent': public_agent_name, 'session_id': session_id, 'case_id': case_id})}\n\n"
 
         except Exception as e:
-            if agent_span is not None:
-                agent_span.set_status(Status(StatusCode.ERROR, str(e)))
             for tool_call_id in list(open_tool_call_ids):
                 tool_call = tool_call_map.get(tool_call_id, {})
-                tool_span = tool_call.get("span")
                 ended_at = utc_now_iso()
                 started_at = tool_call.get("started_at", ended_at)
                 duration_ms = max(
@@ -731,9 +645,6 @@ async def chat(req: ChatRequest):
                         * 1000
                     ),
                 )
-                if tool_span is not None:
-                    tool_span.set_status(Status(StatusCode.ERROR, str(e)))
-                    tool_span.end()
                 conversation_service.complete_tool_event(
                     tool_call_id=tool_call_id,
                     output_preview="",
@@ -741,7 +652,6 @@ async def chat(req: ChatRequest):
                     duration_ms=duration_ms,
                     status="error",
                     error_text=str(e),
-                    tool_span_id=tool_call.get("tool_span_id"),
                     summary_json=None,
                 )
             logger.exception(f"Error in chat stream: {e}")

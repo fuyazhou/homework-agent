@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,9 +13,8 @@ os.environ.setdefault("OPENAI_API_KEY", "test-key")
 
 from backend.db import database
 from backend.agents.agents import get_agent_by_name
-from backend.main import APP_TRACE_NAME, ChatRequest, chat, extract_visible_assistant_output
+from backend.main import TRACE_WORKFLOW_NAME, ChatRequest, chat, extract_visible_assistant_output
 from backend.services.conversation_service import conversation_service
-from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttributes
 
 
 class FakeRunResult:
@@ -49,58 +49,6 @@ class FakeRunItemStreamEvent:
     def __init__(self, name, item):
         self.name = name
         self.item = item
-
-
-class FakeSpanContext:
-    def __init__(self, trace_id, span_id):
-        self.trace_id = trace_id
-        self.span_id = span_id
-
-
-class FakeSpan:
-    def __init__(self, name, trace_id, span_id):
-        self.name = name
-        self.attributes = {}
-        self.status = None
-        self.ended = False
-        self._context = FakeSpanContext(trace_id=trace_id, span_id=span_id)
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-    def set_attribute(self, key, value):
-        self.attributes[key] = value
-
-    def set_status(self, status):
-        self.status = status
-
-    def get_span_context(self):
-        return self._context
-
-    def end(self):
-        self.ended = True
-
-
-class FakeTracer:
-    def __init__(self):
-        self.spans = []
-        self._trace_id = 0x1234
-        self._next_span_id = 1
-
-    def start_as_current_span(self, name):
-        span = FakeSpan(name=name, trace_id=self._trace_id, span_id=self._next_span_id)
-        self._next_span_id += 1
-        self.spans.append(span)
-        return span
-
-    def start_span(self, name, *args, **kwargs):
-        span = FakeSpan(name=name, trace_id=self._trace_id, span_id=self._next_span_id)
-        self._next_span_id += 1
-        self.spans.append(span)
-        return span
 
 
 class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
@@ -319,7 +267,6 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(case["current_agent_name"], "Main Agent")
 
     async def test_chat_emits_tool_timeline_events_and_persists_them(self):
-        fake_tracer = FakeTracer()
         session_id, _ = conversation_service.get_or_create_session()
         case_id = conversation_service.create_case(session_id, user_id="u_001")
 
@@ -353,9 +300,7 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         async def consume_stream(response):
             return [chunk async for chunk in response.body_iterator]
 
-        with patch("backend.main.OTEL_TRACER", fake_tracer), patch(
-            "backend.main.build_user_context", return_value=""
-        ), patch(
+        with patch("backend.main.build_user_context", return_value=""), patch(
             "backend.main.Runner.run_streamed",
             side_effect=fake_run_streamed,
         ), patch(
@@ -398,21 +343,11 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(tool_events[0]["duration_ms"], int)
         self.assertGreaterEqual(tool_events[0]["duration_ms"], 0)
         self.assertIn("found", tool_events[0]["output_preview"])
-        self.assertEqual(tool_events[0]["tool_span_id"], format(2, "016x"))
-
-        tool_span = next(span for span in fake_tracer.spans if span.name == "tool_lookup_user")
-        self.assertEqual(
-            tool_span.attributes[SpanAttributes.OPENINFERENCE_SPAN_KIND],
-            OpenInferenceSpanKindValues.TOOL.value,
-        )
-        self.assertEqual(tool_span.attributes[SpanAttributes.TOOL_NAME], "tool_lookup_user")
-        self.assertEqual(tool_span.attributes[SpanAttributes.TOOL_ID], "call_lookup_user_1")
-        self.assertEqual(tool_span.attributes[SpanAttributes.INPUT_VALUE], '{"user_id":"u_001"}')
-        self.assertIn("found", tool_span.attributes[SpanAttributes.OUTPUT_VALUE])
-        self.assertTrue(tool_span.ended)
+        self.assertIsNone(tool_events[0]["trace_id"])
+        self.assertIsNone(tool_events[0]["parent_span_id"])
+        self.assertIsNone(tool_events[0]["tool_span_id"])
 
     async def test_chat_emits_tool_hierarchy_and_summary_metadata(self):
-        fake_tracer = FakeTracer()
         session_id, _ = conversation_service.get_or_create_session()
         case_id = conversation_service.create_case(session_id, user_id="u_001")
 
@@ -475,9 +410,7 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         async def consume_stream(response):
             return [chunk async for chunk in response.body_iterator]
 
-        with patch("backend.main.OTEL_TRACER", fake_tracer), patch(
-            "backend.main.build_user_context", return_value=""
-        ), patch(
+        with patch("backend.main.build_user_context", return_value=""), patch(
             "backend.main.Runner.run_streamed",
             side_effect=fake_run_streamed,
         ), patch(
@@ -531,10 +464,6 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
                 "meta": {"query": "okta password reset", "source": "sqlite_kb_hybrid_search"},
             },
         )
-
-        search_span = next(span for span in fake_tracer.spans if span.name == "tool_search_kb")
-        self.assertEqual(search_span.attributes["tool.kind"], "knowledge_search")
-        self.assertEqual(search_span.attributes["tool.parent_call_id"], "call_consult_account_1")
 
     async def test_chat_emits_preflight_lookup_user_tool_events_for_employee_context(self):
         session_id, _ = conversation_service.get_or_create_session()
@@ -610,31 +539,51 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tool_events[0]["tool_name"], "tool_lookup_user")
         self.assertEqual(tool_events[0]["kind"], "user_lookup")
 
-    async def test_chat_creates_single_agent_root_span_with_user_visible_io(self):
-        fake_tracer = FakeTracer()
+    async def test_chat_passes_trace_context_to_runner_and_openinference_attributes(self):
         session_id, _ = conversation_service.get_or_create_session()
         req = ChatRequest(
             message="Reset my password.",
             session_id=session_id,
             user_id="u_001",
         )
+        captured = {}
 
-        def fake_run_streamed(*, starting_agent, input, run_config):
+        def fake_run_streamed(*, starting_agent, input, run_config=None):
+            captured["runner_input"] = input
+            captured["starting_agent_name"] = starting_agent.name
             return FakeRunResult(
                 replay_items=input + [{"role": "assistant", "content": "Password reset instructions sent."}],
                 last_agent_name="Main Agent",
                 events=[FakeRawResponsesStreamEvent("Password reset instructions sent.")],
             )
 
+        def fake_using_attributes(**kwargs):
+            captured["using_attributes"] = kwargs
+            return nullcontext()
+
+        def fake_trace(*, workflow_name, group_id=None, metadata=None, **kwargs):
+            captured["trace"] = {
+                "workflow_name": workflow_name,
+                "group_id": group_id,
+                "metadata": metadata,
+                "kwargs": kwargs,
+            }
+            return nullcontext()
+
         async def consume_stream(response):
             return [chunk async for chunk in response.body_iterator]
 
-        with patch("backend.main.OTEL_TRACER", fake_tracer), patch(
-            "backend.main.build_user_context",
+        with patch("backend.main.build_user_context",
             return_value="[EMPLOYEE CONTEXT]\\nRole: Engineer\\n\\n[Employee message follows]:\\n",
         ), patch(
             "backend.main.Runner.run_streamed",
             side_effect=fake_run_streamed,
+        ), patch(
+            "backend.main.using_attributes",
+            side_effect=fake_using_attributes,
+        ), patch(
+            "backend.main.trace",
+            side_effect=fake_trace,
         ), patch(
             "backend.main.RawResponsesStreamEvent",
             FakeRawResponsesStreamEvent,
@@ -642,27 +591,39 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
             response = await chat(req)
             await consume_stream(response)
 
-        self.assertEqual([span.name for span in fake_tracer.spans], [APP_TRACE_NAME])
-
-        agent_span = fake_tracer.spans[0]
-
+        self.assertEqual(captured["starting_agent_name"], "Main Agent")
         self.assertEqual(
-            agent_span.attributes[SpanAttributes.OPENINFERENCE_SPAN_KIND],
-            OpenInferenceSpanKindValues.AGENT.value,
+            captured["runner_input"],
+            [{"role": "user", "content": "[EMPLOYEE CONTEXT]\\nRole: Engineer\\n\\n[Employee message follows]:\\nReset my password."}],
         )
-        self.assertEqual(agent_span.attributes[SpanAttributes.AGENT_NAME], "Main Agent")
-        self.assertEqual(agent_span.attributes[SpanAttributes.SESSION_ID], session_id)
-        self.assertEqual(agent_span.attributes[SpanAttributes.INPUT_VALUE], "Reset my password.")
-        self.assertEqual(agent_span.attributes[SpanAttributes.USER_ID], "u_001")
-        self.assertEqual(agent_span.attributes[SpanAttributes.OUTPUT_VALUE], "Password reset instructions sent.")
-        self.assertEqual(agent_span.attributes["issue.type"], "account_login")
-        self.assertEqual(agent_span.attributes[SpanAttributes.TAG_TAGS], ["chat", "it-support", "agent:main-agent", "issue:account_login"])
-        self.assertEqual(agent_span.attributes["case.status"], "open")
+
+        trace_args = captured["trace"]
+        self.assertEqual(trace_args["workflow_name"], TRACE_WORKFLOW_NAME)
+        self.assertEqual(trace_args["group_id"], session_id)
+        self.assertEqual(trace_args["metadata"]["workflow_name"], TRACE_WORKFLOW_NAME)
+        self.assertEqual(trace_args["metadata"]["channel"], "sse")
+        self.assertEqual(trace_args["metadata"]["conversation.turn"], 1)
+        self.assertEqual(trace_args["metadata"]["current_agent"], "Main Agent")
+        self.assertEqual(trace_args["metadata"]["issue_type"], "account_login")
+        self.assertEqual(trace_args["metadata"]["case_status"], "open")
+        self.assertEqual(trace_args["metadata"]["history_item_count"], 0)
+        self.assertTrue(trace_args["metadata"]["has_employee_context"])
+
+        self.assertEqual(captured["using_attributes"]["session_id"], session_id)
+        self.assertEqual(captured["using_attributes"]["user_id"], "u_001")
+        self.assertEqual(
+            captured["using_attributes"]["tags"],
+            ["chat", "it-support", "agent:main-agent", "issue:account_login"],
+        )
+        self.assertEqual(
+            captured["using_attributes"]["metadata"],
+            trace_args["metadata"],
+        )
+
         case = conversation_service.get_case(conversation_service.get_session_cases(session_id)[0]["case_id"])
         self.assertEqual(case["issue_type"], "account_login")
 
-    async def test_chat_updates_issue_type_from_specialist_tool_for_phoenix_attributes(self):
-        fake_tracer = FakeTracer()
+    async def test_chat_updates_issue_type_from_specialist_tool_for_case_state(self):
         session_id, _ = conversation_service.get_or_create_session()
         case_id = conversation_service.create_case(session_id, user_id="u_001")
         events = [
@@ -685,9 +646,7 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         async def consume_stream(response):
             return [chunk async for chunk in response.body_iterator]
 
-        with patch("backend.main.OTEL_TRACER", fake_tracer), patch(
-            "backend.main.build_user_context", return_value=""
-        ), patch(
+        with patch("backend.main.build_user_context", return_value=""), patch(
             "backend.main.Runner.run_streamed",
             side_effect=fake_run_streamed,
         ), patch(
@@ -700,9 +659,6 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
             response = await chat(ChatRequest(message="Help, something is broken.", session_id=session_id, user_id="u_001"))
             await consume_stream(response)
 
-        agent_span = fake_tracer.spans[0]
-        self.assertEqual(agent_span.attributes["issue.type"], "vpn_network")
-        self.assertEqual(agent_span.attributes[SpanAttributes.TAG_TAGS], ["chat", "it-support", "agent:main-agent", "issue:vpn_network"])
         case = conversation_service.get_case(case_id)
         self.assertEqual(case["issue_type"], "vpn_network")
 

@@ -1,8 +1,8 @@
 """
 Phoenix tracing setup for the IT Support Agent.
 
-This module configures OpenInference-compatible tracing against a local or
-self-hosted Phoenix instance.
+This module configures Phoenix via OpenInference native instrumentors for
+OpenAI Agents SDK runs and direct OpenAI client calls.
 """
 
 import logging
@@ -16,7 +16,7 @@ def setup_phoenix_tracing(
     project_name: str = "it-support-agent",
 ) -> tuple[Optional[Any], Optional[str]]:
     """
-    Initialize Phoenix OTEL tracing and return the tracer provider and UI URL.
+    Initialize Phoenix tracing and return the tracer provider and UI URL.
     """
     if os.getenv("PHOENIX_ENABLED", "true").lower() != "true":
         logger.info("Phoenix tracing disabled (PHOENIX_ENABLED != true)")
@@ -40,7 +40,7 @@ def setup_phoenix_tracing(
         OpenAIInstrumentor().instrument(tracer_provider=tracer_provider)
         OpenAIAgentsInstrumentor().instrument(tracer_provider=tracer_provider)
         logger.info(
-            "Phoenix tracing configured for project '%s' via collector '%s'.",
+            "Phoenix tracing configured for project '%s' via collector '%s' using native OpenInference instrumentors.",
             project,
             collector_endpoint,
         )

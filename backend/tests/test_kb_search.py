@@ -37,6 +37,8 @@ class KnowledgeBaseSearchTests(unittest.TestCase):
         self.assertGreaterEqual(result["articles_found"], 1)
         self.assertEqual(result["articles"][0]["article_id"], "kb-003")
         self.assertEqual(result["articles"][0]["title"], "MFA Push Not Arriving / MFA Re-enrollment Runbook")
+        self.assertIn("content", result["articles"][0])
+        self.assertIn("MFA", result["articles"][0]["content"])
 
     def test_search_kb_matches_okta_verify_new_device_queries(self):
         result = search_kb(
@@ -71,3 +73,11 @@ class KnowledgeBaseSearchTests(unittest.TestCase):
         self.assertNotIn("error", result)
         self.assertGreaterEqual(result["articles_found"], 1)
 
+    def test_search_kb_defaults_to_top_three_articles(self):
+        result = search_kb(
+            query="okta account login password mfa",
+            issue_type="account_login",
+        )
+
+        self.assertLessEqual(result["articles_found"], 3)
+        self.assertLessEqual(len(result["articles"]), 3)

@@ -193,10 +193,11 @@ Expected: **9+/12 pass rate** (some cases require good LLM reasoning so ±1 is n
 ## Observability
 
 Phoenix tracing automatically captures:
-- Every LLM call (input tokens, output tokens, model, latency)
-- Every tool call (function name, arguments, result)
-- Every active agent change event (main or specialist execution)
-- Session-level trace grouping
+- OpenAI Agents SDK runs, tool calls, and model calls via OpenInference instrumentation
+- Direct OpenAI client calls used outside the agents runner
+- Session/user metadata and project grouping for each chat run
+
+The app's tool timeline in the UI is a separate local audit view backed by SQLite. Phoenix is the trace viewer; the in-app timeline is the operational activity log.
 
 Open the Phoenix UI link printed at startup (default: `http://localhost:6006`).
 
