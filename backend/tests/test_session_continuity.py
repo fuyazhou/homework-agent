@@ -15,6 +15,12 @@ from backend.db import database
 from backend.agents.agents import get_agent_by_name
 from backend.main import TRACE_WORKFLOW_NAME, ChatRequest, chat, extract_visible_assistant_output
 from backend.services.conversation_service import conversation_service
+from backend.tracing.phoenix_trace_enrichment import (
+    PHOENIX_ROOT_INPUT_MESSAGES,
+    PHOENIX_ROOT_INPUT_VALUE,
+    PHOENIX_ROOT_OUTPUT_MESSAGES,
+    PHOENIX_ROOT_OUTPUT_VALUE,
+)
 
 
 class FakeRunResult:
@@ -618,6 +624,27 @@ class SessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             captured["using_attributes"]["metadata"],
             trace_args["metadata"],
+        )
+        self.assertEqual(
+            trace_args["metadata"][PHOENIX_ROOT_INPUT_VALUE],
+            "[EMPLOYEE CONTEXT]\\nRole: Engineer\\n\\n[Employee message follows]:\\nReset my password.",
+        )
+        self.assertEqual(
+            trace_args["metadata"][PHOENIX_ROOT_INPUT_MESSAGES],
+            [
+                {
+                    "role": "user",
+                    "content": "[EMPLOYEE CONTEXT]\\nRole: Engineer\\n\\n[Employee message follows]:\\nReset my password.",
+                }
+            ],
+        )
+        self.assertEqual(
+            trace_args["metadata"][PHOENIX_ROOT_OUTPUT_VALUE],
+            "Password reset instructions sent.",
+        )
+        self.assertEqual(
+            trace_args["metadata"][PHOENIX_ROOT_OUTPUT_MESSAGES],
+            [{"role": "assistant", "content": "Password reset instructions sent."}],
         )
 
         case = conversation_service.get_case(conversation_service.get_session_cases(session_id)[0]["case_id"])

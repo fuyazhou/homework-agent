@@ -26,6 +26,9 @@ def setup_phoenix_tracing(
         from phoenix.otel import register
         from openinference.instrumentation.openai import OpenAIInstrumentor
         from openinference.instrumentation.openai_agents import OpenAIAgentsInstrumentor
+        from openinference.instrumentation.openai_agents import _processor as openai_agents_processor
+
+        from backend.tracing.phoenix_trace_enrichment import PhoenixTraceEnrichmentProcessor
 
         collector_endpoint = os.getenv("PHOENIX_COLLECTOR_ENDPOINT", "http://localhost:4317")
         ui_base_url = os.getenv("PHOENIX_UI_BASE_URL", "http://localhost:6006")
@@ -38,6 +41,7 @@ def setup_phoenix_tracing(
         )
 
         OpenAIInstrumentor().instrument(tracer_provider=tracer_provider)
+        openai_agents_processor.OpenInferenceTracingProcessor = PhoenixTraceEnrichmentProcessor
         OpenAIAgentsInstrumentor().instrument(tracer_provider=tracer_provider)
         logger.info(
             "Phoenix tracing configured for project '%s' via collector '%s' using native OpenInference instrumentors.",

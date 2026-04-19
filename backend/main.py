@@ -44,6 +44,10 @@ from backend.db.seed import seed_all
 from backend.services.conversation_service import conversation_service
 from backend.services.tool_presenter import get_tool_presentation, summarize_tool_output
 from backend.tracing.phoenix_setup import setup_phoenix_tracing
+from backend.tracing.phoenix_trace_enrichment import (
+    build_phoenix_input_metadata,
+    set_phoenix_output_metadata,
+)
 
 TRACE_WORKFLOW_NAME = "it_support_chat"
 
@@ -413,6 +417,10 @@ async def chat(req: ChatRequest):
                 "history_item_count": len(replay_items),
                 "has_employee_context": bool(user_context and not open_cases),
             }
+            trace_context_metadata = {
+                **trace_metadata,
+                **build_phoenix_input_metadata(runner_input),
+            }
             if inferred_issue_type and not case_state.get("issue_type"):
                 conversation_service.update_case(case_id, issue_type=inferred_issue_type)
                 case_state["issue_type"] = inferred_issue_type
@@ -424,12 +432,12 @@ async def chat(req: ChatRequest):
             with trace(
                 workflow_name=TRACE_WORKFLOW_NAME,
                 group_id=session_id,
-                metadata=dict(trace_metadata),
+                metadata=trace_context_metadata,
             ):
                 with using_attributes(
                     session_id=session_id,
                     user_id=req.user_id or "",
-                    metadata=trace_metadata,
+                    metadata=trace_context_metadata,
                     tags=trace_tags,
                 ):
                     # Run with full conversation history as input.
@@ -616,6 +624,7 @@ async def chat(req: ChatRequest):
                         result.to_input_list(),
                         fallback=assistant_content,
                     )
+                    set_phoenix_output_metadata(trace_context_metadata, assistant_content)
 
             # Persist assistant response to session history
             if assistant_content:

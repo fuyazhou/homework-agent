@@ -50,6 +50,30 @@ class PhoenixSetupTests(unittest.TestCase):
         instrumentation_module = ModuleType("openinference.instrumentation")
         openai_module = ModuleType("openinference.instrumentation.openai")
         openai_agents_module = ModuleType("openinference.instrumentation.openai_agents")
+        openai_agents_processor_module = ModuleType("openinference.instrumentation.openai_agents._processor")
+        semconv_module = ModuleType("openinference.semconv")
+        semconv_trace_module = ModuleType("openinference.semconv.trace")
+        instrumentation_module.safe_json_dumps = lambda value: str(value)
+
+        class FakeMessageAttributes:
+            MESSAGE_ROLE = "message.role"
+            MESSAGE_CONTENT = "message.content"
+
+        class FakeSpanAttributes:
+            INPUT_VALUE = "input.value"
+            LLM_INPUT_MESSAGES = "llm.input_messages"
+            OUTPUT_VALUE = "output.value"
+            LLM_OUTPUT_MESSAGES = "llm.output_messages"
+
+        semconv_trace_module.MessageAttributes = FakeMessageAttributes
+        semconv_trace_module.SpanAttributes = FakeSpanAttributes
+        semconv_module.trace = semconv_trace_module
+
+        class FakeProcessor:
+            def __init__(self, tracer):
+                self.tracer = tracer
+
+        openai_agents_processor_module.OpenInferenceTracingProcessor = FakeProcessor
 
         class FakeOpenAIInstrumentor:
             def instrument(self, **kwargs):
@@ -61,6 +85,7 @@ class PhoenixSetupTests(unittest.TestCase):
 
         openai_module.OpenAIInstrumentor = FakeOpenAIInstrumentor
         openai_agents_module.OpenAIAgentsInstrumentor = FakeOpenAIAgentsInstrumentor
+        openai_agents_module._processor = openai_agents_processor_module
         instrumentation_module.openai = openai_module
         instrumentation_module.openai_agents = openai_agents_module
         openinference_module.instrumentation = instrumentation_module
@@ -72,6 +97,9 @@ class PhoenixSetupTests(unittest.TestCase):
             "openinference.instrumentation": instrumentation_module,
             "openinference.instrumentation.openai": openai_module,
             "openinference.instrumentation.openai_agents": openai_agents_module,
+            "openinference.instrumentation.openai_agents._processor": openai_agents_processor_module,
+            "openinference.semconv": semconv_module,
+            "openinference.semconv.trace": semconv_trace_module,
         }
 
         env = {
@@ -99,3 +127,4 @@ class PhoenixSetupTests(unittest.TestCase):
         )
         self.assertEqual(calls["openai"], {"tracer_provider": fake_provider})
         self.assertEqual(calls["openai_agents"], {"tracer_provider": fake_provider})
+        self.assertIsNotNone(openai_agents_processor_module.OpenInferenceTracingProcessor)
