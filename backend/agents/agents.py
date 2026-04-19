@@ -44,7 +44,9 @@ def tool_search_kb(query: str, issue_type: Optional[str] = None) -> str:
     """
     result = search_kb(query=query, issue_type=issue_type, top_k=3)
     print(f"[AGENT: context_injection] Injecting {len(result['articles'])} articles into agent context.")
-    return json.dumps(result, indent=2)
+    injected_json = json.dumps(result, indent=2)
+    print(f"[AGENT: context_injection] Fully injected JSON payload for KB Search:\n{injected_json}")
+    return injected_json
 
 
 @function_tool
@@ -98,7 +100,9 @@ def tool_search_resolution_history(symptoms: list[str], issue_type: Optional[str
     """
     result = search_resolution_history(symptoms=symptoms, issue_type=issue_type, top_k=3)
     print(f"[AGENT: context_injection] Injecting {len(result['similar_cases'])} historical resolutions into agent context.")
-    return json.dumps(result, indent=2)
+    injected_json = json.dumps(result, indent=2)
+    print(f"[AGENT: context_injection] Fully injected JSON payload for Resolution History Search:\n{injected_json}")
+    return injected_json
 
 
 @function_tool
