@@ -190,6 +190,24 @@ python -m eval.run_eval --verbose
 
 Expected: **9+/12 pass rate** (some cases require good LLM reasoning so ±1 is normal variance).
 
+### Phoenix SDK Experiments
+
+```bash
+# Sync the labeled local test cases into Phoenix as a dataset
+python -m eval.phoenix_experiment --sync-dataset
+
+# Run a Phoenix experiment against the full dataset
+python -m eval.phoenix_experiment --run
+
+# Dry-run a small Phoenix sample locally before sending the full experiment
+python -m eval.phoenix_experiment --run --dry-run 3
+
+# Run a single Phoenix test case
+python -m eval.phoenix_experiment --run --test-id TC-008
+```
+
+Phoenix experiment runner uses the local `eval/test_cases.json` dataset, uploads it to Phoenix, and scores runs with a mix of deterministic checks plus Phoenix LLM evaluators for tool selection, tool invocation, final outcome quality, and escalation correctness.
+
 ## Observability
 
 Phoenix tracing automatically captures:

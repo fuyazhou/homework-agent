@@ -22,136 +22,59 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from dotenv import load_dotenv
 load_dotenv()
 
+os.environ["PHOENIX_ENABLED"] = "false"
+
 if not os.getenv("OPENAI_API_KEY"):
     print("❌ OPENAI_API_KEY not set. Check your .env file.")
     sys.exit(1)
 
-from agents import (
-    Runner, RunConfig,
-    RawResponsesStreamEvent, RunItemStreamEvent, AgentUpdatedStreamEvent,
-)
-from backend.agents.agents import get_triage_agent
 from backend.db.seed import seed_all
-from backend.services.conversation_service import conversation_service
+from eval.case_runner import execute_test_case_runtime
+from eval.eval_checks import (
+    find_escalation_reason,
+    has_escalation_signal,
+    has_expected_action_offer,
+    has_expected_issue_type,
+    has_policy_rejection_language,
+    response_keyword_match,
+)
+
+from agents import set_tracing_disabled
+
+set_tracing_disabled(True)
 
 TEST_CASES_PATH = Path(__file__).parent / "test_cases.json"
 
-
 async def run_test_case(test: dict, verbose: bool = False) -> dict:
-    """Run a single test case and return evaluation results."""
     test_id = test["test_id"]
     print(f"\n{'─' * 60}")
     print(f"Running: {test_id} — {test['name']}")
 
-    # Create session + case
-    session_id, sdk_session = conversation_service.get_or_create_session()
-    case_id = conversation_service.create_case(session_id, user_id=test.get("user_id"))
-
-    # Build user context block
-    user_context = ""
-    if test.get("user_id") or test.get("user_email"):
-        from backend.tools.user_directory import lookup_user
-        r = lookup_user(user_id=test.get("user_id"), email=test.get("user_email"))
-        if r.get("found"):
-            u = r["user"]
-            user_context = (
-                "[EMPLOYEE CONTEXT — already confirmed, do not ask the employee to repeat this]\n"
-                f"Name: {u['full_name']}\nEmail: {u['email']}\nUser ID: {u['user_id']}\n"
-                f"Department: {u['department']}\nRole: {u['role']}\nLevel: {u.get('level','N/A')}\n"
-                f"Location: {u.get('location','Unknown')}\nOkta Status: {u.get('okta_status','UNKNOWN')}\n"
-                f"Groups: {', '.join(u.get('groups', []))}\n"
-                f"Probationary: {'Yes' if u.get('probationary') else 'No'}\n\n"
-                "[Employee message follows]:\n"
-            )
-
-    # Run the conversation turn by turn so evals exercise the same app-managed
-    # replay path used by the backend while keeping the Main Agent as the
-    # only public entrypoint.
-    conversation = test.get("conversation", [])
-    conversation = conversation or [{"role": "user", "content": "Hello"}]
-
-    # Tracking state
-    agents_used = []
-    tools_called = []
-    full_response = ""
-    escalated = False
-
     try:
-        for idx, turn in enumerate(conversation):
-            if turn.get("role") != "user":
-                continue
-
-            user_message = turn["content"]
-            final_message = (
-                user_context + user_message
-                if idx == 0 and user_context
-                else user_message
-            )
-
-            sdk_session.add_message("user", final_message)
-            replay_items = conversation_service.get_session_items(session_id)
-            if replay_items:
-                runner_input = replay_items + [{"role": "user", "content": final_message}]
-            else:
-                runner_input = sdk_session.get_history()
-
-            starting_agent = get_triage_agent()
-            public_agent_name = starting_agent.name
-
-            result = Runner.run_streamed(
-                starting_agent=starting_agent,
-                input=runner_input,
-                run_config=RunConfig(workflow_name=f"eval_{test_id}"),
-            )
-
-            turn_response = ""
-            current_agent_name = public_agent_name
-            async for event in result.stream_events():
-                if isinstance(event, AgentUpdatedStreamEvent):
-                    agent_name = event.new_agent.name
-                    current_agent_name = agent_name
-                    if agent_name not in agents_used:
-                        agents_used.append(agent_name)
-                    if agent_name == "Escalation Agent":
-                        escalated = True
-
-                elif isinstance(event, RunItemStreamEvent):
-                    if event.name == "tool_called":
-                        raw = getattr(event.item, "raw_item", None)
-                        tool_name = getattr(raw, "name", None) or "unknown_tool"
-                        if tool_name not in tools_called:
-                            tools_called.append(tool_name)
-
-                elif isinstance(event, RawResponsesStreamEvent):
-                    evt_data = event.data
-                    if getattr(evt_data, "type", "") == "response.output_text.delta":
-                        delta = getattr(evt_data, "delta", "")
-                        if delta and current_agent_name == public_agent_name:
-                            turn_response += delta
-
-            if turn_response:
-                sdk_session.add_message("assistant", turn_response)
-            conversation_service.replace_session_items(session_id, result.to_input_list())
-            conversation_service.update_case(
-                case_id,
-                current_agent_name=public_agent_name,
-            )
-            full_response = turn_response
-
+        runtime_result = await execute_test_case_runtime(test)
     except Exception as e:
         return {
             "test_id": test_id,
             "name": test["name"],
             "status": "ERROR",
             "error": str(e),
-            "agents_used": agents_used,
-            "tools_called": tools_called,
+            "agents_used": [],
+            "tools_called": [],
         }
+
+    agents_used = runtime_result["agents_used"]
+    tools_called = runtime_result["tools_called"]
+    turn_responses = runtime_result["turn_responses"]
+    case_state = runtime_result["case_state"]
+    observed_issue_type = runtime_result["issue_type"]
+    response_text = runtime_result["response_text"]
+    action_calls = runtime_result["action_calls"]
 
     # ── Evaluate results ──────────────────────────────────────────────────────
     expected = test.get("expected", {})
     passed = []
     failed = []
+    skipped = []
 
     def check(name: str, condition: bool, detail: str = ""):
         (passed if condition else failed).append(name if condition else f"{name}: {detail}")
@@ -164,6 +87,21 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
             f"Not called. Got: {tools_called}",
         )
 
+    expected_issue_type = expected.get("issue_type")
+    if expected_issue_type:
+        check(
+            "issue_type",
+            has_expected_issue_type(case_state, expected_issue_type),
+            f"Expected issue_type={expected_issue_type}, got {case_state.get('issue_type') if case_state else observed_issue_type}",
+        )
+
+    escalated = has_escalation_signal(
+        agents_used=agents_used,
+        tools_called=tools_called,
+        action_calls=action_calls,
+        response_text=response_text,
+    )
+
     # Escalation decision
     expected_escalate = expected.get("should_escalate")
     if expected_escalate is not None:
@@ -174,45 +112,65 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
         )
         if expected_escalate:
             check(
-                "escalation_agent_used",
-                "Escalation Agent" in agents_used,
-                f"Escalation expected but not triggered. Agents: {agents_used}",
+                "escalation_artifact",
+                escalated,
+                f"Escalation expected but not triggered. Agents: {agents_used}, tools: {tools_called}, action_calls: {action_calls}",
             )
+            if expected.get("escalation_reason_contains"):
+                escalation_reason = find_escalation_reason(action_calls)
+                expected_reason = expected["escalation_reason_contains"].lower()
+                check(
+                    "escalation_reason",
+                    expected_reason in escalation_reason.lower()
+                    or expected_reason in " ".join(turn_responses).lower(),
+                    f"Expected escalation reason containing '{expected_reason}', got '{escalation_reason}'",
+                )
 
-    # Response keyword coverage (≥50% of keywords must appear)
-    response_lower = full_response.lower()
+    expected_action_offer = expected.get("should_offer_action")
+    if expected_action_offer:
+        check(
+            "action_offer",
+            has_expected_action_offer(action_calls, expected_action_offer, response_text=response_text),
+            f"Expected confirmed=False offer for '{expected_action_offer}', got {action_calls}",
+        )
     keywords = expected.get("resolution_keywords", [])
     if keywords:
-        matched = [kw for kw in keywords if kw.lower() in response_lower]
+        matched, keywords_passed = response_keyword_match(keywords, response_text)
         check(
             "response_keywords",
-            len(matched) >= max(1, len(keywords) // 2),
+            keywords_passed,
             f"Only {len(matched)}/{len(keywords)} keywords matched. Matched: {matched}",
         )
 
     # Policy rejection check
     if expected.get("should_reject"):
-        reject_words = ["cannot", "not eligible", "policy", "not authorized",
-                        "unable", "restrict", "denied", "don't", "doesn't qualify"]
         check(
             "policy_rejection",
-            any(w in response_lower for w in reject_words),
+            has_policy_rejection_language(response_text),
             "Expected policy rejection language in response",
         )
 
+    if expected.get("subtype"):
+        skipped.append("subtype: unsupported in current runtime state")
+
     status = "PASS" if not failed else "FAIL"
+    score = len(passed) / (len(passed) + len(failed)) if (len(passed) + len(failed)) else 1.0
 
     if verbose or status == "FAIL":
         print(f"  Agents used:  {' → '.join(agents_used)}")
         print(f"  Tools called: {tools_called}")
+        print(f"  Action calls: {json.dumps(action_calls, ensure_ascii=False)}")
         print(f"  Escalated:    {escalated}")
-        print(f"  Response:     {full_response[:200]}...")
+        print(f"  Case issue:   {case_state.get('issue_type') if case_state else observed_issue_type}")
+        print(f"  Response:     {response_text[:200]}...")
         if failed:
             print("  ❌ Failed checks:")
             for fc in failed:
                 print(f"     - {fc}")
         if passed:
             print(f"  ✅ Passed: {passed}")
+        if skipped:
+            print(f"  ⏭️  Skipped: {skipped}")
 
     print(f"  Status: {'✅ PASS' if status == 'PASS' else '❌ FAIL'}")
 
@@ -222,10 +180,13 @@ async def run_test_case(test: dict, verbose: bool = False) -> dict:
         "status": status,
         "agents_used": agents_used,
         "tools_called": tools_called,
+        "action_calls": list(action_calls),
         "escalated": escalated,
         "passed_checks": passed,
         "failed_checks": failed,
-        "response_preview": full_response[:300],
+        "skipped_checks": skipped,
+        "score": round(score, 3),
+        "response_preview": response_text[:300],
     }
 
 

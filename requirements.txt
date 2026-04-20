@@ -9,6 +9,8 @@ openai-agents==0.14.1
 
 # Phoenix tracing
 arize-phoenix-otel==0.15.0
+arize-phoenix-client>=1.0.0
+arize-phoenix-evals>=2.11.0
 openinference-instrumentation==0.1.46
 openinference-instrumentation-openai==0.1.44
 openinference-instrumentation-openai-agents==1.4.0
@@ -21,3 +23,5 @@ aiosqlite==0.22.1
 # Utilities
 pyyaml==6.0.3
 httpx==0.28.1
+pandas>=2.0.0
+litellm>=1.0.3
