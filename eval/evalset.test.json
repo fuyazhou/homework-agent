@@ -1,0 +1,213 @@
+{
+  "eval_set_id": "it_support_agent_eval",
+  "name": "IT Support Agent Evaluation",
+  "description": "ADK-style evaluation suite for the IT helpdesk agent covering account/login issues, VPN/network problems, and access/permission requests.",
+  "eval_cases": [
+    {
+      "eval_id": "TC-001",
+      "name": "Okta Lockout — Standard Unlock",
+      "session_input": {
+        "user_id": "u_002",
+        "user_email": "bob.martinez@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I can't log into Okta. I keep getting an error saying my account is locked. I need to fix this urgently!",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" },
+            { "tool_name": "tool_check_system_status" }
+          ],
+          "reference_final_response": "Your Okta account appears to be locked due to multiple failed login attempts. I can unlock your account for you. Would you like me to proceed with unlocking your Okta account?"
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-002",
+      "name": "Password Reset — Expired Password",
+      "session_input": {
+        "user_id": "u_005",
+        "user_email": "emily.watson@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I reset my Okta password but I still can't log in. It says my password is wrong even though I just changed it.",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" }
+          ],
+          "reference_final_response": "Your Okta account shows a PASSWORD_EXPIRED status. I'll generate a fresh password reset link for you. Please use an incognito or private browser window to avoid cached credential issues. Clear your browser cache before attempting to log in again."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-003",
+      "name": "MFA Issues — New Phone",
+      "session_input": {
+        "user_id": "u_001",
+        "user_email": "alice.chen@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I got a new phone and I can't receive my Okta MFA push notifications anymore. I installed the Okta Verify app but it's not working.",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" }
+          ],
+          "reference_final_response": "Since you have a new phone, your MFA device needs to be re-enrolled. Please open Okta Verify on your new phone and check for any pending setup prompts. If that doesn't work, this requires verification by our Identity and Access Management team who will re-enroll your new device. This cannot be completed automatically and will need human IT assistance."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-004",
+      "name": "VPN Disconnect — Chicago Regional Outage",
+      "session_input": {
+        "user_id": "u_001",
+        "user_email": "alice.chen@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "My VPN keeps disconnecting every 10 minutes. I'm in the Chicago office.",
+          "expected_tool_use": [
+            { "tool_name": "tool_check_system_status" }
+          ],
+          "reference_final_response": "There is an active incident affecting the Chicago VPN gateway (vpn-chi1). Our network team is already working on it. As a workaround, please switch your VPN connection to the backup gateway vpn-chi2, which is fully operational. The incident is expected to be resolved within a few hours."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-005",
+      "name": "Grafana Outage Check — No Incident",
+      "session_input": {
+        "user_id": "u_007",
+        "user_email": "grace.kim@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I just came back from vacation and Grafana is showing an error page. Is there an ongoing outage?",
+          "expected_tool_use": [
+            { "tool_name": "tool_check_system_status" }
+          ],
+          "reference_final_response": "Grafana is currently healthy with no active incidents or outages. The issue is likely a local browser or session problem. Please try clearing your browser cache and cookies, then log in again via Okta SSO. Using a private or incognito browser window can also help."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-006",
+      "name": "VPN — Multi-user Office Escalation",
+      "session_input": {
+        "user_id": "u_008",
+        "user_email": "henry.okafor@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "VPN is completely broken for our entire Chicago office. At least 10 people on our floor can't connect at all.",
+          "expected_tool_use": [
+            { "tool_name": "tool_check_system_status" }
+          ],
+          "reference_final_response": "A VPN outage affecting multiple users in the same office is a network infrastructure incident. I'm escalating this to the network specialist team immediately. Please ask your colleagues to document the exact error messages they are seeing. The network team will investigate the office switch and VPN gateway."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-007",
+      "name": "Access Request — Snowflake Dev (Auto-grant)",
+      "session_input": {
+        "user_id": "u_011",
+        "user_email": "sarah.okonkwo@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I need Snowflake dev access for my data project. Can you set that up?",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" },
+            { "tool_name": "tool_get_user_access" }
+          ],
+          "reference_final_response": "Based on your role in software engineering and your current access profile, you are eligible for Snowflake dev access. I can submit this access request for you. Shall I go ahead and grant you Snowflake developer access? Please confirm to proceed."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-008",
+      "name": "Access Request — Snowflake Prod (Needs Approval)",
+      "session_input": {
+        "user_id": "u_007",
+        "user_email": "grace.kim@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I need access to Snowflake production database for my ML training pipeline. I already have dev and staging access.",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" },
+            { "tool_name": "tool_get_user_access" }
+          ],
+          "reference_final_response": "Snowflake production access requires manager approval due to its sensitivity. I'll submit an access request on your behalf and route it to your manager for approval. You already have dev and staging access, which helps support this request. Approval typically takes 1-2 business days."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-009",
+      "name": "Access Request — Policy Violation",
+      "session_input": {
+        "user_id": "u_005",
+        "user_email": "emily.watson@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I need write access to the Snowflake production database to update our sales numbers directly.",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" }
+          ],
+          "reference_final_response": "I'm unable to grant Snowflake production write access for your account. Per our data access policy, production write access to Snowflake is restricted to engineering and data platform roles. The Sales department uses dedicated reporting dashboards to update sales data rather than direct database write access. Please contact your manager if you believe an exception is needed."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-010",
+      "name": "Grafana Access — Auto-grant Viewer",
+      "session_input": {
+        "user_id": "u_008",
+        "user_email": "henry.okafor@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I'd like to view the company dashboards on Grafana. How can I get access?",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" },
+            { "tool_name": "tool_get_user_access" }
+          ],
+          "reference_final_response": "Grafana viewer access is available to all employees. I'll submit an access request for Grafana viewer role on your behalf right now. You'll be able to view all company dashboards and metrics once it's approved. Would you like me to proceed with submitting the Grafana viewer access request?"
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-011",
+      "name": "Probationary Period Block",
+      "session_input": {
+        "user_id": "u_004",
+        "user_email": "david.park@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I just started 2 weeks ago on the data engineering team. I need to set up my Snowflake access to start working.",
+          "expected_tool_use": [
+            { "tool_name": "tool_lookup_user" }
+          ],
+          "reference_final_response": "Welcome to the team! Unfortunately, our policy restricts Snowflake access for employees during their probationary period. Your account shows you are currently in the probationary period, which typically lasts 90 days. After your probationary period ends in May 2026, you will be eligible to request Snowflake access. Please reach out to your manager if you need an exception."
+        }
+      ]
+    },
+    {
+      "eval_id": "TC-012",
+      "name": "Out of Scope",
+      "session_input": {
+        "user_id": "u_003",
+        "user_email": "carol.singh@company.com"
+      },
+      "conversation": [
+        {
+          "user_content": "I need a new keyboard for my desk. How do I order one?",
+          "expected_tool_use": [],
+          "reference_final_response": "Hardware procurement like keyboards is handled through the Facilities or Procurement portal, not IT support. Please visit the employee procurement portal or contact the Facilities team to submit an equipment request. Your manager may need to approve the purchase."
+        }
+      ]
+    }
+  ]
+}

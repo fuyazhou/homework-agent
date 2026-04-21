@@ -1,0 +1,14 @@
+{
+  "criteria": {
+    "tool_trajectory_avg_score": 0.7,
+    "response_match_score": 0.1,
+    "final_response_match_v2": 0.6
+  },
+  "tool_trajectory_match_type": "ANY_ORDER",
+  "_comments": {
+    "tool_trajectory_avg_score": "Fraction of turns where actual tool calls satisfy the expected_tool_use list. Range 0.0-1.0.",
+    "response_match_score": "ROUGE-1 unigram F1 overlap between agent response and reference_final_response. Range 0.0-1.0.",
+    "final_response_match_v2": "LLM-as-judge semantic correctness score. Requires OPENAI_API_KEY. Range 0.0-1.0. Set threshold to 0 to skip.",
+    "tool_trajectory_match_type": "EXACT requires same tools in same order; IN_ORDER requires expected subset in order; ANY_ORDER requires expected subset in any order."
+  }
+}

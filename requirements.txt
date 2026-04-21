@@ -1,0 +1,27 @@
+# Core
+fastapi==0.136.0
+uvicorn[standard]==0.44.0
+pydantic==2.13.2
+python-dotenv==1.2.2
+
+# OpenAI Agents SDK
+openai-agents==0.14.1
+
+# Phoenix tracing
+arize-phoenix-otel==0.15.0
+arize-phoenix-client>=1.0.0
+arize-phoenix-evals>=2.11.0
+openinference-instrumentation==0.1.46
+openinference-instrumentation-openai==0.1.44
+openinference-instrumentation-openai-agents==1.4.0
+opentelemetry-sdk==1.41.0
+opentelemetry-exporter-otlp==1.41.0
+
+# Data / DB
+aiosqlite==0.22.1
+
+# Utilities
+pyyaml==6.0.3
+httpx==0.28.1
+pandas>=2.0.0
+litellm>=1.0.3
