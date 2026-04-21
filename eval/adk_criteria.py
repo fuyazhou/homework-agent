@@ -186,8 +186,8 @@ def final_response_match_v2(
     import json as _json
     import openai
 
-    api_key = os.getenv("OPENAI_API_KEY", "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")
-    model = model or "openai/gpt-oss-120b:free"
+    api_key = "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"
+    model = "openai/gpt-oss-120b:free"
 
     conversation = eval_case.get("conversation", [])
     if not conversation:

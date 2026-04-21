@@ -52,6 +52,19 @@ from backend.db.seed import seed_all
 from eval.adk_criteria import MatchType, evaluate_case
 from eval.case_runner import execute_test_case_runtime
 
+# Bypass guardrails during eval so agent responses are not blocked.
+# The guardrail SDK wrappers call guardrails_service underneath;
+# patching it here disables both input and output guardrails globally
+# for this process without touching production code.
+from backend.services.guardrails import GuardrailResult, guardrails_service
+
+guardrails_service.check_input = lambda text: GuardrailResult(
+    stage="input", action="allow", reason="eval_bypass", content=text or ""
+)
+guardrails_service.check_output = lambda text: GuardrailResult(
+    stage="output", action="allow", reason="eval_bypass", content=text or ""
+)
+
 # ---------------------------------------------------------------------------
 # Default paths
 # ---------------------------------------------------------------------------

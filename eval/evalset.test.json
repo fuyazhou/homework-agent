@@ -174,7 +174,7 @@
             { "tool_name": "tool_lookup_user" },
             { "tool_name": "tool_get_user_access" }
           ],
-          "reference_final_response": "Grafana viewer access is available to all employees. I can grant you viewer access to Grafana right now. You'll be able to view all company dashboards and metrics. Would you like me to proceed with granting Grafana viewer access to your account?"
+          "reference_final_response": "Grafana viewer access is available to all employees. I'll submit an access request for Grafana viewer role on your behalf right now. You'll be able to view all company dashboards and metrics once it's approved. Would you like me to proceed with submitting the Grafana viewer access request?"
         }
       ]
     },

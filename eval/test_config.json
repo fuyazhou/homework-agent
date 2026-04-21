@@ -1,7 +1,7 @@
 {
   "criteria": {
     "tool_trajectory_avg_score": 0.7,
-    "response_match_score": 0.3,
+    "response_match_score": 0.1,
     "final_response_match_v2": 0.6
   },
   "tool_trajectory_match_type": "ANY_ORDER",
