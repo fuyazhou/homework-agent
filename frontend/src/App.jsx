@@ -148,13 +148,36 @@ const AGENT_CONFIG = {
   'Escalation Agent': { icon: '🚨', color: 'escalation', label: 'Escalating' },
 }
 
+// Quick prompts sourced from eval/evalset.test.json — one per eval scenario
 const QUICK_PROMPTS = [
-  "I can't log into Okta. I reset my password but it still doesn't work. I have a client meeting in 30 minutes.",
-  "My VPN keeps disconnecting every 10-15 minutes. I'm working remotely from Chicago.",
-  "I just joined the Data Engineering team and need access to Snowflake.",
-  "I got a new phone and can't get my MFA push notifications anymore.",
-  "Multiple teammates in our Chicago office are experiencing VPN issues today.",
+  {
+    label: 'Okta Lockout',
+    text: "I can't log into Okta. I keep getting an error saying my account is locked. I need to fix this urgently!",
+    userId: 'u_002',
+  },
+  {
+    label: 'VPN Disconnect',
+    text: "My VPN keeps disconnecting every 10 minutes. I'm in the Chicago office.",
+    userId: 'u_001',
+  },
+  {
+    label: 'Grafana Outage?',
+    text: "I just came back from vacation and Grafana is showing an error page. Is there an ongoing outage?",
+    userId: 'u_007',
+  },
+  {
+    label: 'Snowflake Access',
+    text: "I need Snowflake dev access for my data project. Can you set that up?",
+    userId: 'u_011',
+  },
+  {
+    label: 'Out of Scope',
+    text: "I need a new keyboard for my desk. How do I order one?",
+    userId: 'u_003',
+  },
 ]
+
+const DEFAULT_USER_ID = 'u_001'
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 function getInitials(name) {
@@ -192,7 +215,7 @@ function StatusDot({ services }) {
 // ── Main App ──────────────────────────────────────────────────────────────
 export default function App() {
   const [users, setUsers] = useState([])
-  const [selectedUserId, setSelectedUserId] = useState('')
+  const [selectedUserId, setSelectedUserId] = useState(DEFAULT_USER_ID)
   const [selectedUser, setSelectedUser] = useState(null)
   const [messages, setMessages] = useState([])
   const [inputText, setInputText] = useState('')
@@ -258,8 +281,10 @@ export default function App() {
   }, [])
 
   // ── Send message ─────────────────────────────────────────────────────
-  const sendMessage = useCallback(async (text) => {
+  const sendMessage = useCallback(async (text, overrideUserId) => {
     if (!text.trim() || isLoading) return
+    const effectiveUserId = overrideUserId || selectedUserId
+    const effectiveUser = overrideUserId ? users.find(u => u.user_id === overrideUserId) : selectedUser
 
     const userMsg = {
       id: `user_${Date.now()}`,
@@ -295,8 +320,8 @@ export default function App() {
         body: JSON.stringify({
           message: text.trim(),
           session_id: sessionId || undefined,
-          user_id: selectedUserId || undefined,
-          user_email: selectedUser?.email || undefined,
+          user_id: effectiveUserId || undefined,
+          user_email: effectiveUser?.email || undefined,
         }),
         signal: controller.signal,
       })
@@ -342,7 +367,7 @@ export default function App() {
       ))
       inputRef.current?.focus()
     }
-  }, [isLoading, sessionId, selectedUserId, selectedUser, currentAgent, fetchSessionTimeline])
+  }, [isLoading, sessionId, selectedUserId, selectedUser, users, currentAgent, fetchSessionTimeline])
 
   const handleStreamEvent = useCallback((evt, assistantMsgId) => {
     switch (evt.type) {
@@ -735,9 +760,15 @@ export default function App() {
                   key={i}
                   id={`quick-prompt-${i}`}
                   className="quick-prompt-btn"
-                  onClick={() => sendMessage(p)}
+                  onClick={() => {
+                    setSelectedUserId(p.userId)
+                    sendMessage(p.text, p.userId)
+                  }}
                 >
-                  {p.length > 60 ? p.slice(0, 60) + '…' : p}
+                  <span className="quick-prompt-label">{p.label}</span>
+                  <span className="quick-prompt-text">
+                    {p.text.length > 72 ? p.text.slice(0, 72) + '…' : p.text}
+                  </span>
                 </button>
               ))}
             </div>

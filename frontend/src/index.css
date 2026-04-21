@@ -1035,30 +1035,49 @@ html, body, #root {
 
 .quick-prompts {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
-  justify-content: center;
+  width: 100%;
   max-width: 560px;
 }
 
 .quick-prompt-btn {
-  padding: 8px 16px;
+  padding: 10px 16px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 99px;
-  font-size: 12px;
-  color: var(--text-secondary);
+  border-radius: 10px;
   cursor: pointer;
   font-family: inherit;
   transition: all var(--transition);
-  white-space: nowrap;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quick-prompt-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.quick-prompt-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .quick-prompt-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
   background: var(--accent-glow);
   transform: translateY(-1px);
+}
+
+.quick-prompt-btn:hover .quick-prompt-text {
+  color: var(--text-primary);
 }
 
 /* ─── Input Area ─────────────────────────────────────────────────────────── */
