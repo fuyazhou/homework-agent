@@ -9,7 +9,6 @@ import re
 from typing import Optional
 
 from backend.db.database import get_connection
-from backend.services.llm_client import chat_completion
 import json
 
 
@@ -58,44 +57,6 @@ TERM_EXPANSIONS = {
     "totp": ["code", "authenticator"],
     "verify": ["mfa", "authenticator"],
 }
-
-def _generate_llm_search_terms(query: str) -> dict[str, list[str]]:
-    """
-    Use an LLM to extract keywords, synonyms, and sub-queries from a natural language query.
-    """
-    system_prompt = """
-    You are an expert IT support search optimizer.
-    Given a user's IT problem query, extract and expand it into a set of search terms.
-    Return a JSON object with:
-    - keywords: A list of core technical terms (e.g., "Okta", "VPN", "MFA").
-    - synonyms: Related terms for the core concepts (e.g., "lockout" -> "locked", "disabled").
-    - phrases: Specific troubleshooting phrases or error messages.
-    
-    Example:
-    Query: "My Okta account is locked out and I can't login"
-    Result: {
-      "keywords": ["Okta", "account", "login"],
-      "synonyms": ["locked", "lockout", "disabled", "access"],
-      "phrases": ["Okta account lockedout", "cannot login to okta", "reset okta account"]
-    }
-    """
-    
-    try:
-        response_text = chat_completion([
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Query: \"{query}\""}
-        ], response_format={"type": "json_object"})
-        
-        data = json.loads(response_text)
-        return {
-            "keywords": data.get("keywords", []),
-            "synonyms": data.get("synonyms", []),
-            "phrases": data.get("phrases", [])
-        }
-    except Exception as e:
-        print(f"[TOOL: search_kb] LLM keyword extraction failed: {e}")
-        return {"keywords": [], "synonyms": [], "phrases": []}
-
 
 ISSUE_TYPE_HINTS = {
     "account_login": ["account / login", "mfa", "okta", "password"],
@@ -293,36 +254,19 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
     print(f"[TOOL: search_kb] Current location (CWD): {current_cwd}")
     print(f"[TOOL: search_kb] Input: query='{query}', issue_type='{issue_type}', top_k={top_k}")
 
-    # Step 1: LLM-based keyword extraction and expansion
-    llm_terms = _generate_llm_search_terms(query)
-    llm_keywords = llm_terms.get("keywords", [])
-    llm_synonyms = llm_terms.get("synonyms", [])
-    llm_phrases = llm_terms.get("phrases", [])
-    
-    print(f"[TOOL: search_kb] Generated LLM Terms: {llm_terms}")
-
     normalized_query = _normalize_text(query)
     core_tokens = _tokenize_query(query)
-    
-    # Merge LLM terms with traditional ones
-    combined_keywords = list(set(core_tokens + [_normalize_text(k) for k in llm_keywords if k]))
-    combined_synonyms = list(set(_expand_terms(combined_keywords, _extract_phrases(query)) + [_normalize_text(s) for s in llm_synonyms if s]))
-    
-    phrases = list(set(_extract_phrases(query) + [_normalize_text(p) for p in llm_phrases if p]))
+    phrases = _extract_phrases(query)
+    combined_keywords = core_tokens
+    combined_synonyms = _expand_terms(combined_keywords, phrases)
+
+    print(f"[TOOL: search_kb] Keywords: {combined_keywords}, Phrases: {phrases}")
 
     if not combined_keywords:
         return {
             "query": query,
             "articles_found": 0,
             "articles": [],
-            "meta": {
-                "normalized_query": normalized_query,
-                "keywords": combined_keywords,
-                "synonyms": combined_synonyms,
-                "phrases": phrases,
-                "search_strategy": "empty_query",
-                "fallback_used": False,
-            },
             "source": "sqlite_kb_hybrid_search",
         }
 
@@ -354,7 +298,7 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
                 search_query = fts_query_keywords
 
             if search_query:
-                print(f"[TOOL: search_kb] Running LLM-optimized FTS query: {search_query}")
+                print(f"[TOOL: search_kb] Running FTS query: {search_query}")
                 fts_rows = cur.execute(
                     """
                     SELECT article_id, bm25(kb_fts, 1.0, 10.0, 5.0, 2.0) AS bm25_score
@@ -422,18 +366,14 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
                 f"(Score: {article['match_score']}, Matched: {article['matched_terms']})"
             )
 
+        print(
+            f"[TOOL: search_kb] Strategy={search_strategy}, fallback={fallback_used}, "
+            f"keywords={combined_keywords}, phrases={phrases}"
+        )
         return {
             "query": query,
             "articles_found": len(ranked_articles),
             "articles": ranked_articles,
-            "meta": {
-                "normalized_query": normalized_query,
-                "keywords": combined_keywords,
-                "synonyms": combined_synonyms,
-                "phrases": phrases,
-                "search_strategy": search_strategy,
-                "fallback_used": fallback_used,
-            },
             "source": "sqlite_kb_hybrid_search",
         }
 
@@ -444,14 +384,6 @@ def search_kb(query: str, issue_type: Optional[str] = None, top_k: int = 3) -> d
             "articles_found": 0,
             "articles": [],
             "error": str(exc),
-            "meta": {
-                "normalized_query": normalized_query,
-                "keywords": combined_keywords,
-                "synonyms": combined_synonyms,
-                "phrases": phrases,
-                "search_strategy": "error",
-                "fallback_used": True,
-            },
             "source": "sqlite_kb_hybrid_search",
         }
     finally:

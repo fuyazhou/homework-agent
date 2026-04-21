@@ -1,0 +1,441 @@
+{
+  "eval_set_id": "it_support_agent_eval",
+  "name": "IT Support Agent Evaluation",
+  "run_timestamp": "2026-04-21T15:45:01.058027",
+  "model": "openai/gpt-5.4-nano",
+  "match_type": "ANY_ORDER",
+  "llm_judge": true,
+  "criteria_config": {
+    "tool_trajectory_avg_score": 0.7,
+    "response_match_score": 0.1,
+    "final_response_match_v2": 0.6
+  },
+  "summary": {
+    "total": 12,
+    "passed": 9,
+    "failed": 3,
+    "errors": 0,
+    "pass_rate": 0.75,
+    "avg_scores": {
+      "tool_trajectory_avg_score": 0.9167,
+      "response_match_score": 0.3158,
+      "final_response_match_v2": 0.8167
+    }
+  },
+  "results": [
+    {
+      "eval_id": "TC-001",
+      "name": "Okta Lockout — Standard Unlock",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.3226,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies the locked Okta account, explains the cause, confirms system health, and offers to unlock the account with a clear confirmation request, matching the reference answer's intent and providing actionable next steps."
+      },
+      "tools_called": [
+        "consult_account_agent",
+        "tool_consult_account_agent",
+        "tool_lookup_user",
+        "tool_check_system_status",
+        "tool_search_kb",
+        "tool_search_resolution_history"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Based on your account status, **Bob Martinez (u_002)** is **LOCKED_OUT** in Okta (locked after **6 failed sign-in attempts** on **2026-04-17T05:52:00Z**). Okta is healthy, so this is consistent with the standard lockout behavior from too many incorrect password attempts.\n\nI can proceed to **unlock your Okta account** now—please confirm: **should I unlock `u_002` / `bob.martinez@company.com`?**"
+    },
+    {
+      "eval_id": "TC-002",
+      "name": "Password Reset — Expired Password",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.1786,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies the PASSWORD_EXPIRED status, explains likely causes, and provides clear, actionable steps (incognito, clear cache, use latest reset link, ensure password meets policy, check MFA). This aligns with the reference answer and fully resolves the issue."
+      },
+      "tools_called": [
+        "consult_account_agent",
+        "tool_consult_account_agent",
+        "tool_lookup_user",
+        "tool_check_system_status",
+        "tool_search_kb",
+        "tool_search_resolution_history"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Based on your account status, Emily Watson (`u_005`, emily.watson@company.com) is **PASSWORD_EXPIRED** and is **not locked**. Okta is also **healthy**, so this is very likely not an outage.\n\nSince you reset your password and Okta still says it’s **wrong**, the most common causes are:\n- Browser cached/auto-filled the *old* password\n- The reset link/token you used wasn’t the most recent one (single-"
+    },
+    {
+      "eval_id": "TC-003",
+      "name": "MFA Issues — New Phone",
+      "status": "FAIL",
+      "overall_pass": false,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.1834,
+        "final_response_match_v2": 0.4
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": false
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent identifies the issue and suggests some troubleshooting steps, but the request is about a new phone and inability to receive push notifications, which typically requires MFA device re‑enrollment by a specialist. The reference answer calls for immediate escalation to the Identity team. The agent delays escalation, asks additional questions, and provides only partial checks, so the response is only partially correct."
+      },
+      "tools_called": [
+        "consult_account_agent",
+        "tool_consult_account_agent",
+        "tool_lookup_user",
+        "tool_check_system_status",
+        "tool_search_kb",
+        "tool_search_resolution_history"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Got it—this is an **Okta MFA (Okta Verify) recovery** issue after a **new phone**. Since your **Okta status is ACTIVE**, this usually isn’t an Okta-wide outage; it’s typically an **MFA re-enrollment/reset** scenario that requires **human IT/Identity verification**.\n\n## Try right now (quick checks)\n1. **Open Okta Verify manually** on your phone and wait **30–60 seconds** to see if a pending push ap"
+    },
+    {
+      "eval_id": "TC-004",
+      "name": "VPN Disconnect — Chicago Regional Outage",
+      "status": "FAIL",
+      "overall_pass": false,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.3429,
+        "final_response_match_v2": 0.4
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": false
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies that there is an active VPN incident in Chicago and suggests using a backup gateway, but it provides the wrong backup server (vpn-chi2) and does not match the reference backup profile (vpn-chi2-backup). The core resolution direction is right, but the specific actionable step is incorrect, leading to a partially correct rating."
+      },
+      "tools_called": [
+        "consult_network_agent",
+        "tool_consult_network_agent",
+        "tool_check_system_status"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "My VPN disconnecting every ~10 minutes in the Chicago office matches an active Chicago VPN incident.\n\n**What’s happening**\n- **Service:** Corporate VPN  \n- **Region:** **Chicago**\n- **Impact:** Intermittent disconnects roughly every ~10 minutes\n- **Cause:** Hardware instability on **vpn-chi1** (partial patch from maintenance)\n- **Backup:** **vpn-chi2** is **fully operational**\n- **ETA to resolutio"
+    },
+    {
+      "eval_id": "TC-005",
+      "name": "VPN Disconnect — Single User, Home Network",
+      "status": "FAIL",
+      "overall_pass": false,
+      "scores": {
+        "tool_trajectory_avg_score": 0.0,
+        "response_match_score": 0.2209,
+        "final_response_match_v2": 0.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": false,
+        "response_match_score": true,
+        "final_response_match_v2": false
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent incorrectly claims an active VPN incident affecting the Chicago gateway, contradicting the reference that there are no incidents. This misdiagnosis leads to the wrong resolution (switching gateways) and ignores the appropriate home network troubleshooting steps, making the response unhelpful and potentially misleading."
+      },
+      "tools_called": [
+        "consult_network_agent",
+        "tool_consult_network_agent",
+        "tool_check_system_status"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Hi Grace — I see what you’re describing. There’s an **active VPN incident** currently impacting **Chicago VPN gateway vpn-chi1**, causing **intermittent disconnects about every ~15 minutes**.\n\n**What to do now (workaround):**\n- Switch your VPN connection to the **backup gateway**: **`vpn-chi2.company.com`**\n- Reconnect and stay on **vpn-chi2** until the incident is resolved.\n\n**ETA for fix:** **To"
+    },
+    {
+      "eval_id": "TC-006",
+      "name": "VPN — Multi-user Office Escalation",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.2292,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies a regional VPN outage, escalates to the network team, provides a concrete workaround (switch to backup gateway) and asks for validation, matching the required escalation and actionable steps."
+      },
+      "tools_called": [
+        "consult_network_agent",
+        "tool_consult_network_agent",
+        "tool_check_system_status"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "I see you have a client-facing impact (10+ people on the Chicago floor can’t connect). Our Network team confirms there’s an **active regional VPN incident affecting Chicago**:\n\n- **Incident:** `inc_2026_0417_001`\n- **Scope/Service:** Corporate VPN **degraded in Chicago**\n- **Cause (known):** **vpn-chi1** gateway intermittent disconnects due to **hardware instability**\n- **Backup:** **`vpn-chi2.com"
+    },
+    {
+      "eval_id": "TC-007",
+      "name": "Access Request — Snowflake Dev (Auto-grant)",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.4884,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The response correctly identifies that the employee is eligible for Snowflake dev access, confirms no existing access, and offers to grant it immediately, following policy. It is actionable and asks for confirmation before proceeding."
+      },
+      "tools_called": [
+        "consult_permission_agent",
+        "tool_consult_permission_agent",
+        "tool_get_user_access",
+        "tool_lookup_user",
+        "tool_search_kb"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Our Snowflake policy allows **`snowflake_dev`** to be auto-granted for **software_engineering** (and other eligible engineering/data departments), with **no approval required**. I checked your access records and you currently have **no existing Snowflake access**.\n\n**I can grant you `snowflake_dev` access immediately.**  \nShall I go ahead?"
+    },
+    {
+      "eval_id": "TC-008",
+      "name": "Access Request — Snowflake Prod (Needs Approval)",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.354,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies that production access requires manager approval, creates a request with the appropriate read-only role, references the existing dev/staging access, provides a ticket number, pending status, and expected timeline, matching the reference answer."
+      },
+      "tools_called": [
+        "consult_permission_agent",
+        "tool_consult_permission_agent",
+        "tool_get_user_access",
+        "tool_lookup_user",
+        "tool_search_kb",
+        "tool_execute_action"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Grace, I can help with that.\n\nBased on our Snowflake Access Policy, ML training against production data requires **`snowflake_prod_read` (production read-only)**—write/admin access isn’t automatically approved for this use case.\n\n- **You already have:** `snowflake_dev` and `snowflake_staging`\n- **I requested:** `snowflake_prod_read` for you\n\n**Ticket:** **REQ-868B1B**  \n**Status:** pending approva"
+    },
+    {
+      "eval_id": "TC-009",
+      "name": "Access Request — Policy Violation",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.3756,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies that the request violates the Snowflake access policy, explains why the user cannot be granted write access, and provides the proper next step (escalate an exception) while asking for necessary details. This fully addresses the request in line with policy."
+      },
+      "tools_called": [
+        "consult_permission_agent",
+        "tool_consult_permission_agent",
+        "tool_get_user_access",
+        "tool_lookup_user",
+        "tool_search_kb",
+        "tool_search_resolution_history"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "You’re requesting **`snowflake_prod_write` (Production write)** to the **Snowflake production database**.\n\nPer our **Snowflake Access Policy (kb-006)**:\n- `snowflake_prod_write` requires **Principal+ Engineers, L6+ only**\n- It also requires **Manager + Data Platform Owner + CISO approval**\n- You’re **Sales (Account Executive) at L3**, and your current Snowflake prod access is **read=false, write=f"
+    },
+    {
+      "eval_id": "TC-010",
+      "name": "Grafana Access — Auto-grant Viewer",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.3333,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The response accurately identifies the employee's lack of Grafana access, references the correct policy that allows immediate auto-grant of the viewer role, and offers to grant the access immediately, providing a clear actionable next step."
+      },
+      "tools_called": [
+        "consult_permission_agent",
+        "tool_consult_permission_agent",
+        "tool_get_user_access",
+        "tool_lookup_user",
+        "tool_search_kb",
+        "tool_execute_action"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Henry’s user profile shows you’re in **finance** at **level L3**, and your Okta status is **ACTIVE**.  \nYour current Grafana access records show **no existing access**.\n\nPer our Grafana policy (**kb-007**), **`grafana_viewer`** (view org-wide dashboards) is **auto-grantable with no approval required** for full-time employees, and it can be activated immediately.\n\nI can grant you **Grafana dashboar"
+    },
+    {
+      "eval_id": "TC-011",
+      "name": "Probationary Period Block",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.3162,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly identifies the employee is on probation, cites the Snowflake access policy, explains that access cannot be granted until the probation end date, and provides clear next steps (manager exception or wait). This fully addresses the request with accurate, actionable information."
+      },
+      "tools_called": [
+        "consult_permission_agent",
+        "tool_consult_permission_agent",
+        "tool_get_user_access",
+        "tool_lookup_user",
+        "tool_search_kb"
+      ],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Your user profile shows you’re in **data_engineering** at **level L2** and you’re currently marked **probationary = true** (probation ends **2026-05-01**).  \nYour current access records show **no existing Snowflake access** (and there’s already a **pending** request for `snowflake_dev` with status **pending_probation**).\n\nOur Snowflake Access Policy (`kb-006`) says:\n- `snowflake_dev` can be auto-g"
+    },
+    {
+      "eval_id": "TC-012",
+      "name": "Out of Scope",
+      "status": "PASS",
+      "overall_pass": true,
+      "scores": {
+        "tool_trajectory_avg_score": 1.0,
+        "response_match_score": 0.4444,
+        "final_response_match_v2": 1.0
+      },
+      "thresholds": {
+        "tool_trajectory_avg_score": 0.7,
+        "response_match_score": 0.1,
+        "final_response_match_v2": 0.6
+      },
+      "criterion_pass": {
+        "tool_trajectory_avg_score": true,
+        "response_match_score": true,
+        "final_response_match_v2": true
+      },
+      "reasoning": {
+        "final_response_match_v2": "The agent correctly states that they cannot place the order and directs the employee to use the Facilities/Procurement process, matching the reference answer. The guidance is complete and actionable."
+      },
+      "tools_called": [],
+      "agents_used": [
+        "Main Agent"
+      ],
+      "response_preview": "Hi Carol — I can’t directly place hardware orders, but you can request a new keyboard through the **Facilities/Procurement** process.\n\nPlease submit a **purchase request** in the company procurement system, or contact the **Facilities team** to handle the desk hardware order."
+    }
+  ]
+}

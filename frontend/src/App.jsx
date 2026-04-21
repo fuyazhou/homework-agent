@@ -378,10 +378,28 @@ export default function App() {
         })
         break
 
+      case 'thinking':
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                thinkingAgent: evt.agent,
+                thinkingContent: (m.thinkingContent || '') + evt.content,
+              }
+            : m
+        ))
+        break
+
       case 'token':
         setMessages(prev => prev.map(m =>
           m.id === assistantMsgId
-            ? { ...m, content: m.content + evt.content, agentName: evt.agent || m.agentName }
+            ? {
+                ...m,
+                content: m.content + evt.content,
+                agentName: evt.agent || m.agentName,
+                thinkingContent: undefined,
+                thinkingAgent: undefined,
+              }
             : m
         ))
         break
@@ -531,6 +549,15 @@ export default function App() {
                       <div className="typing-dot" />
                     </div>
                   )
+                )}
+                {msg.streaming && msg.thinkingContent && (
+                  <div className="thinking-stream">
+                    <span className="thinking-agent-label">
+                      {(AGENT_CONFIG[msg.thinkingAgent] || {}).icon || '🤖'}{' '}
+                      {msg.thinkingAgent || 'Agent'} thinking…
+                    </span>
+                    <span className="thinking-text">{msg.thinkingContent}</span>
+                  </div>
                 )}
                 {msg.error && <div className="error-msg">{msg.content}</div>}
               </div>

@@ -427,8 +427,8 @@ async def chat(req: ChatRequest):
                 conversation_service.update_case(case_id, issue_type=inferred_issue_type)
                 case_state["issue_type"] = inferred_issue_type
 
-            logger.info(f"[🧠 AGENT/LLM] Preparing to execute agent logic. Current Agent: {current_agent_name}, Session: {session_id}")
-            logger.info(f"[🧠 AGENT/LLM] Agent Input Payload:\n{json.dumps(runner_input, indent=2, ensure_ascii=False)}")
+            logger.info(f"[🧠 AGENT/LLM] Preparing to execute agent logic. Current Agent: {current_agent_name}, Session: {session_id}, Input items: {len(runner_input)}")
+            logger.debug(f"[🧠 AGENT/LLM] Agent Input Payload:\n{json.dumps(runner_input, indent=2, ensure_ascii=False)}")
 
             # Trace the full chat request as one workflow, following the OpenAI Agents SDK pattern.
             with trace(
@@ -468,6 +468,7 @@ async def chat(req: ChatRequest):
                             delta = extract_text_delta(event.data)
                             if delta:
                                 if current_agent_name != public_agent_name:
+                                    yield f"data: {json.dumps({'type': 'thinking', 'content': delta, 'agent': current_agent_name})}\n\n"
                                     continue
                                 if not assistant_content:
                                     logger.info(f"[🧠 AGENT/LLM] Agent '{current_agent_name}' started generating response tokens...")

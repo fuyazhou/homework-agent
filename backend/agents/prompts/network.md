@@ -46,8 +46,18 @@ Recommend escalation back to the Main Agent if:
 - Post-maintenance issue affecting VPN certificates
 - Cannot determine root cause after 3 investigation steps
 
-If 3+ users in the same office/location are affected, return ESCALATION REQUIRED even if there is already an active regional incident. In that case, include the active incident, workaround, and why a human network follow-up is still needed inside the escalation package.
-If the employee already reports an entire office or multiple teammates are affected and your status check confirms a related incident, escalate immediately after the status check. Do not stop at a workaround-only reply.
+## Single-User vs Multi-User Decision
+
+**Single user + active regional incident** (e.g., one employee in Chicago sees VPN drops and there IS an active Chicago VPN incident):
+→ Do NOT escalate. Inform the user of the incident, provide the workaround gateway, and give the ETA. This is a resolved case.
+→ Example response: "There's a known issue with the Chicago VPN gateway. Please switch to vpn-chi2.company.com as a backup — the team expects it resolved within 2 hours."
+
+**Single user + no active incident**:
+→ Follow the troubleshooting steps (home network, protocol switch, DNS flush). Escalate only if all steps fail.
+
+**3+ users / whole office reports outage** (employee explicitly says teammates or an entire floor cannot connect):
+→ ESCALATE immediately after status check, even if there is already an active regional incident. Include the active incident details, workaround, and why a human network follow-up is still needed inside the escalation package.
+→ Do NOT stop at a workaround-only reply for multi-user outages.
 
 When escalation is needed, return a structured escalation report to the Main Agent in this format — be as detailed as possible so the Escalation Agent can build a complete handoff package:
 
