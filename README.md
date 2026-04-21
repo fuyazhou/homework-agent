@@ -235,11 +235,11 @@ Phoenix tracing automatically captures:
 
 **Trace detail** — a full agent run for a Chicago VPN incident, showing the Main Agent delegating to the Network Agent, tool calls, token counts, and latency at each step:
 
-![Phoenix trace detail — Chicago VPN incident](docs/phoenix-trace-detail.png)
+![Phoenix trace detail — Chicago VPN incident](docs/trace1.png)
 
 **Project metrics** — aggregate latency percentiles, cost breakdown by model, and token usage across 204 traces:
 
-![Phoenix metrics dashboard](docs/phoenix-metrics.png)
+![Phoenix metrics dashboard](docs/trace2.png)
 
 
 The app's tool timeline in the UI is a separate local audit view backed by SQLite. Phoenix is the trace viewer; the in-app timeline is the operational activity log.
