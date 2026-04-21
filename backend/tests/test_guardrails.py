@@ -6,7 +6,7 @@ suite runs offline without any API key.
 """
 import json
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from backend.services.guardrails import (
     EMPTY_INPUT,
@@ -311,6 +311,43 @@ class TestSDKGuardrailHelpers(unittest.TestCase):
         obj = MagicMock()
         obj.output = "agent text"
         self.assertEqual(extract_output_text(obj), "agent text")
+
+
+class TestSDKGuardrailWrappers(unittest.IsolatedAsyncioTestCase):
+    async def test_input_wrapper_strips_employee_context_and_uses_runner(self):
+        from backend.agents.guardrails import InputGuardrailDecision, input_guardrail_agent, it_input_guardrail
+
+        runner_result = MagicMock(
+            final_output=InputGuardrailDecision(
+                action="allow",
+                reason="passed",
+                content="Need VPN help.",
+            )
+        )
+        ctx = MagicMock()
+        ctx.context = {"request_id": "req_123"}
+        payload = (
+            "[EMPLOYEE CONTEXT — already confirmed, do not ask the employee to repeat this]\n"
+            "Name: Test User\n\n"
+            "[Employee message follows]:\n"
+            "Need VPN help."
+        )
+
+        with patch(
+            "backend.agents.guardrails.Runner.run",
+            new=AsyncMock(return_value=runner_result),
+        ) as run_mock:
+            result = await it_input_guardrail.guardrail_function(
+                ctx,
+                MagicMock(),
+                [{"role": "user", "content": payload}],
+            )
+
+        run_mock.assert_awaited_once_with(input_guardrail_agent, "Need VPN help.", context=ctx.context)
+        self.assertEqual(result.output_info.action, "allow")
+        self.assertEqual(result.output_info.reason, "passed")
+        self.assertEqual(result.output_info.content, "Need VPN help.")
+        self.assertFalse(result.tripwire_triggered)
 
 
 if __name__ == "__main__":
