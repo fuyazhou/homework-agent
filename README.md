@@ -177,6 +177,12 @@ docker compose down
 
 ## Running Evaluations
 
+The project ships two complementary evaluation systems.
+
+### 1. Deterministic Eval (`run_eval`)
+
+Boolean pass/fail checks: required tools called, escalation decision, action offered, keyword presence.
+
 ```bash
 # Run all 12 test cases
 python -m eval.run_eval
@@ -189,6 +195,39 @@ python -m eval.run_eval --verbose
 ```
 
 Expected: **9+/12 pass rate** (some cases require good LLM reasoning so ±1 is normal variance).
+
+### 2. ADK-Style Scored Eval (`adk_eval`)
+
+Inspired by [Google ADK's evaluation framework](https://google.github.io/adk-docs/evaluate/), this runner scores three continuous criteria per eval case and compares them against configurable thresholds:
+
+| Criterion | Method | What it measures |
+|---|---|---|
+| `tool_trajectory_avg_score` | Deterministic | Did the agent call the expected tools? (`EXACT` / `IN_ORDER` / `ANY_ORDER` matching) |
+| `response_match_score` | ROUGE-1 F1 | Unigram overlap of agent response vs. golden reference answer |
+| `final_response_match_v2` | LLM-as-judge | Semantic correctness scored 0–1 by an OpenAI model acting as evaluator |
+
+The evalset lives in `eval/evalset.test.json` (ADK `.test.json` format) and thresholds are in `eval/test_config.json`.
+
+```bash
+# Run all eval cases with default config (ANY_ORDER tool matching, LLM judge enabled)
+python -m eval.adk_eval
+
+# Run a single eval case
+python -m eval.adk_eval --eval-id TC-001
+
+# Use EXACT tool trajectory matching and skip the LLM judge (faster, no extra API calls)
+python -m eval.adk_eval --match-type EXACT --no-llm-judge
+
+# Verbose output (shows tool list, agents used, response preview per case)
+python -m eval.adk_eval --verbose
+
+# Custom evalset and config paths
+python -m eval.adk_eval --evalset eval/evalset.test.json --config eval/test_config.json
+```
+
+Results are saved to `eval/adk_eval_results_YYYYMMDD_HHMMSS.json` with per-case scores, per-criterion pass/fail, LLM judge reasoning, and aggregate averages.
+
+**Key difference from `run_eval`:** `run_eval` gives a hard PASS/FAIL based on boolean checks (tool called or not). `adk_eval` gives a scored, graded assessment that can catch partial correctness — e.g. the agent used the right tools but gave a response that only partially matched the expected resolution.
 
 ### Phoenix SDK Experiments
 

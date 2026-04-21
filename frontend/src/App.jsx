@@ -426,6 +426,19 @@ export default function App() {
         ))
         break
 
+      case 'guardrail':
+        // Replace the empty assistant bubble with the safe fallback message
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                content: evt.message || m.content,
+                guardrail: { stage: evt.stage, action: evt.action, reason: evt.reason },
+              }
+            : m
+        ))
+        break
+
       case 'done':
         setCurrentAgent(evt.agent || 'Main Agent')
         fetchSessionTimeline(evt.session_id || sessionId, assistantMsgId)
@@ -498,6 +511,11 @@ export default function App() {
             <>
               {msg.escalation && (
                 <EscalationCard esc={msg.escalation} />
+              )}
+              {msg.guardrail && (
+                <div className="guardrail-badge">
+                  🛡️ {msg.guardrail.stage === 'input' ? 'Input policy' : 'Output policy'} · {msg.guardrail.reason}
+                </div>
               )}
               <div className="msg-bubble">
                 {msg.content ? (

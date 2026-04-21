@@ -27,6 +27,7 @@ from backend.tools.user_directory import lookup_user
 from backend.tools.access_lookup import get_user_access
 from backend.tools.resolution_history import search_resolution_history
 from backend.tools.action_executor import execute_action
+from backend.agents.guardrails import it_input_guardrail, it_output_guardrail
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -226,6 +227,8 @@ main_agent = Agent(
     name="Main Agent",
     model=os.getenv("OPENAI_MODEL", "gpt-4o"),
     instructions=MAIN_SYSTEM_PROMPT,
+    input_guardrails=[it_input_guardrail],
+    output_guardrails=[it_output_guardrail],
     tools=[
         tool_lookup_user,  # quick identity lookup
         account_agent.as_tool(

@@ -37,8 +37,10 @@ if not os.getenv("OPENAI_API_KEY"):
 # ── Import agents (after env is loaded) ──────────────────────────────────────
 from agents import Runner, trace
 from agents import RawResponsesStreamEvent, RunItemStreamEvent, AgentUpdatedStreamEvent
+from agents.exceptions import InputGuardrailTripwireTriggered, OutputGuardrailTripwireTriggered
 
 from backend.agents.agents import get_triage_agent
+from backend.services.guardrails import guardrails_service
 from backend.db.database import init_db
 from backend.db.seed import seed_all
 from backend.services.conversation_service import conversation_service
@@ -626,18 +628,64 @@ async def chat(req: ChatRequest):
                     )
                     set_phoenix_output_metadata(trace_context_metadata, assistant_content)
 
+            # ── Output guardrail (streaming) ──────────────────────────────────
+            # Only run when there is actual content to check — skip empty
+            # responses (tool-only turns) to avoid spurious empty_output blocks.
+            if assistant_content:
+                output_gr = guardrails_service.check_output(assistant_content)
+                if output_gr.action == "block":
+                    logger.warning(
+                        "[guardrail:output] Post-stream block — reason=%s session=%s",
+                        output_gr.reason,
+                        session_id,
+                    )
+                    yield f"data: {json.dumps({'type': 'guardrail', 'stage': 'output', 'action': 'block', 'reason': output_gr.reason, 'message': output_gr.content})}\n\n"
+                    yield f"data: {json.dumps({'type': 'done', 'agent': public_agent_name, 'session_id': session_id, 'case_id': case_id})}\n\n"
+                    return
+                if output_gr.action == "redact":
+                    logger.info(
+                        "[guardrail:output] Post-stream redact — reason=%s session=%s",
+                        output_gr.reason,
+                        session_id,
+                    )
+                    yield f"data: {json.dumps({'type': 'guardrail', 'stage': 'output', 'action': 'redact', 'reason': output_gr.reason, 'message': output_gr.content})}\n\n"
+                    # Use the safe version for storage so the redacted text
+                    # is what gets persisted in session history, not the original.
+                    assistant_content = output_gr.content
+
             # Persist assistant response to session history
             if assistant_content:
                 logger.info(f"[🧠 AGENT/LLM] Agent Output Response:\n{assistant_content}")
                 sdk_session.add_message("assistant", assistant_content)
 
-            conversation_service.replace_session_items(session_id, result.to_input_list())
+            if result is not None:
+                conversation_service.replace_session_items(session_id, result.to_input_list())
             conversation_service.update_case(
                 case_id,
                 current_agent_name=public_agent_name,
             )
 
             yield f"data: {json.dumps({'type': 'done', 'agent': public_agent_name, 'session_id': session_id, 'case_id': case_id})}\n\n"
+
+        except InputGuardrailTripwireTriggered as e:
+            gr = e.guardrail_result.output.output_info
+            logger.warning(
+                "[guardrail:input] Tripwire triggered — reason=%s session=%s",
+                gr.reason,
+                session_id,
+            )
+            yield f"data: {json.dumps({'type': 'guardrail', 'stage': 'input', 'action': 'block', 'reason': gr.reason, 'message': gr.content})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'agent': agent.name, 'session_id': session_id, 'case_id': case_id})}\n\n"
+
+        except OutputGuardrailTripwireTriggered as e:
+            gr = e.guardrail_result.output.output_info
+            logger.warning(
+                "[guardrail:output] Tripwire triggered — reason=%s session=%s",
+                gr.reason,
+                session_id,
+            )
+            yield f"data: {json.dumps({'type': 'guardrail', 'stage': 'output', 'action': 'block', 'reason': gr.reason, 'message': gr.content})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'agent': agent.name, 'session_id': session_id, 'case_id': case_id})}\n\n"
 
         except Exception as e:
             for tool_call_id in list(open_tool_call_ids):
