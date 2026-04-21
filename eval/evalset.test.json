@@ -51,7 +51,7 @@
           "expected_tool_use": [
             { "tool_name": "tool_lookup_user" }
           ],
-          "reference_final_response": "MFA device changes require identity verification by a specialist and cannot be handled automatically. I'm escalating this to our Identity and Access Management team. They will verify your identity and re-enroll your new device in Okta Verify. Please expect a follow-up within 1 business hour."
+          "reference_final_response": "Since you have a new phone, your MFA device needs to be re-enrolled. Please open Okta Verify on your new phone and check for any pending setup prompts. If that doesn't work, this requires verification by our Identity and Access Management team who will re-enroll your new device. This cannot be completed automatically and will need human IT assistance."
         }
       ]
     },
@@ -68,25 +68,24 @@
           "expected_tool_use": [
             { "tool_name": "tool_check_system_status" }
           ],
-          "reference_final_response": "There is an active incident affecting the Chicago VPN gateway (vpn-chi2). Our network team is already working on it. As a workaround, please switch to the backup VPN profile 'vpn-chi2-backup' in your Cisco AnyConnect client. The incident is expected to be resolved within 2 hours."
+          "reference_final_response": "There is an active incident affecting the Chicago VPN gateway (vpn-chi1). Our network team is already working on it. As a workaround, please switch your VPN connection to the backup gateway vpn-chi2, which is fully operational. The incident is expected to be resolved within a few hours."
         }
       ]
     },
     {
       "eval_id": "TC-005",
-      "name": "VPN Disconnect — Single User, Home Network",
+      "name": "Grafana Outage Check — No Incident",
       "session_input": {
         "user_id": "u_007",
         "user_email": "grace.kim@company.com"
       },
       "conversation": [
         {
-          "user_content": "My VPN keeps dropping every 15 minutes. I'm working from home in New York, not in the office.",
+          "user_content": "I just came back from vacation and Grafana is showing an error page. Is there an ongoing outage?",
           "expected_tool_use": [
-            { "tool_name": "tool_check_system_status" },
-            { "tool_name": "tool_lookup_user" }
+            { "tool_name": "tool_check_system_status" }
           ],
-          "reference_final_response": "There are no active VPN incidents at this time, so this appears to be a home network or device issue. Please try the following: restart your home router, switch to a wired Ethernet connection if possible, update your VPN client to the latest version, and check if other devices on your home network are using significant bandwidth."
+          "reference_final_response": "Grafana is currently healthy with no active incidents or outages. The issue is likely a local browser or session problem. Please try clearing your browser cache and cookies, then log in again via Okta SSO. Using a private or incognito browser window can also help."
         }
       ]
     },

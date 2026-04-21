@@ -12,7 +12,13 @@ Three high-value, multi-source-reasoning IT problem domains:
 | **VPN / Network** | VPN disconnects every 10 min, regional gateway outage, office network issue |
 | **Access / Permissions** | Snowflake/Grafana/GitHub/Jira access requests, policy checking, auto-grant vs. escalation |
 
-These domains were intentionally chosen because they **require multi-source reasoning** — not a single lookup — and they naturally exercise every agentic behavior the assignment asks for.
+These domains were chosen because they represent the highest-volume, most time-sensitive IT tickets in a typical company — and they are exactly the cases where an agent delivers the most value over a ticket queue:
+
+- **Account / Login** issues are urgent (employees are locked out right now), fully documented in runbooks, and resolvable without human judgment in most cases — making them ideal for agent-driven resolution with policy-backed guardrails.
+- **VPN / Network** issues require correlating user-reported symptoms against real-time system status and regional health data — a natural multi-source reasoning task where a single-lookup FAQ system fails.
+- **Access / Permissions** issues are policy-heavy: the agent must check department, role, seniority, and current access records against a structured policy matrix before deciding auto-grant vs. escalation. This exercises both tool orchestration and judgment under constraints.
+
+All three domains naturally exercise every agentic capability the assignment asks for: multi-turn diagnosis, multi-source reasoning, tool use, clear resolution/escalation boundaries, and structured action execution with confirmation gates.
 
 ## Why Agentic (Not a Simple Chatbot)?
 
@@ -177,28 +183,7 @@ docker compose down
 
 ## Running Evaluations
 
-The project ships two complementary evaluation systems.
-
-### 1. Deterministic Eval (`run_eval`)
-
-Boolean pass/fail checks: required tools called, escalation decision, action offered, keyword presence.
-
-```bash
-# Run all 12 test cases
-python -m eval.run_eval
-
-# Run a specific test
-python -m eval.run_eval --test-id TC-001
-
-# Verbose output
-python -m eval.run_eval --verbose
-```
-
-Expected: **9+/12 pass rate** (some cases require good LLM reasoning so ±1 is normal variance).
-
-### 2. ADK-Style Scored Eval (`adk_eval`)
-
-Inspired by [Google ADK's evaluation framework](https://google.github.io/adk-docs/evaluate/), this runner scores three continuous criteria per eval case and compares them against configurable thresholds:
+Inspired by [Google ADK's evaluation framework](https://google.github.io/adk-docs/evaluate/), the eval runner scores three continuous criteria per case and compares them against configurable thresholds:
 
 | Criterion | Method | What it measures |
 |---|---|---|
@@ -226,26 +211,6 @@ python -m eval.adk_eval --evalset eval/evalset.test.json --config eval/test_conf
 ```
 
 Results are saved to `eval/adk_eval_results_YYYYMMDD_HHMMSS.json` with per-case scores, per-criterion pass/fail, LLM judge reasoning, and aggregate averages.
-
-**Key difference from `run_eval`:** `run_eval` gives a hard PASS/FAIL based on boolean checks (tool called or not). `adk_eval` gives a scored, graded assessment that can catch partial correctness — e.g. the agent used the right tools but gave a response that only partially matched the expected resolution.
-
-### Phoenix SDK Experiments
-
-```bash
-# Sync the labeled local test cases into Phoenix as a dataset
-python -m eval.phoenix_experiment --sync-dataset
-
-# Run a Phoenix experiment against the full dataset
-python -m eval.phoenix_experiment --run
-
-# Dry-run a small Phoenix sample locally before sending the full experiment
-python -m eval.phoenix_experiment --run --dry-run 3
-
-# Run a single Phoenix test case
-python -m eval.phoenix_experiment --run --test-id TC-008
-```
-
-Phoenix experiment runner uses the local `eval/test_cases.json` dataset, uploads it to Phoenix, and scores runs with a mix of deterministic checks plus Phoenix LLM evaluators for tool selection, tool invocation, final outcome quality, and escalation correctness.
 
 ## Observability
 
@@ -290,10 +255,3 @@ For production deployment:
 - **ITSM**: Escalation creates ServiceNow incidents via REST API
 - **Observability**: Phoenix → production Phoenix Cloud or self-hosted
 - **Deployment**: Containerized FastAPI on Cloud Run / ECS; Vite build on CDN
-
-
-
-
-然后搜索知识的工具，可以参考 claude code 里面相关的东西，用 grep 关键字做搜索,  这样可以吗？ 你可以网上 search 一下如何做。
-然后 Prompt 可以单独做一个文件夹存放Prompt
-tracing 使用  phoenix ：https://github.com/Arize-ai/phoenix

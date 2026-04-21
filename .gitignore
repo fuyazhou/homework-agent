@@ -20,6 +20,7 @@ frontend/dist/
 
 # Eval results
 eval/eval_results_*.json
+eval/adk_eval_results_*.json
 
 # Phoenix / tracing
 phoenix_data/
