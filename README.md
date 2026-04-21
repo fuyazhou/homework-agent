@@ -33,6 +33,7 @@ All three domains naturally exercise every agentic capability the assignment ask
 | Resolution vs. escalation judgment | ❌ | ✅ Policy engine + decision matrix |
 | Audit trail | ❌ | ✅ Full audit log |
 | Observability | ❌ | ✅ Arize Phoenix tracing |
+| Evaluation | ❌ | ✅ ADK-style eval framework, 12/12 pass (100%) |
 
 ## Architecture
 
@@ -127,16 +128,7 @@ Case memory and conversation memory are **intentionally separate** to avoid cont
 - Docker Compose
 - OpenAI API key
 
-### 1. Clone and Configure Environment
-
-```bash
-git clone <repo>
-cd homework-agent
-cp .env.example .env
-# Edit .env and set OPENAI_API_KEY=sk-...
-```
-
-### 2. Build and Start with Docker
+### 1. Build and Start with Docker
 
 ```bash
 docker compose up --build -d
@@ -146,18 +138,18 @@ This starts:
 - Frontend + reverse proxy on `http://localhost`
 - Backend API (internal) at `backend:8000`, reachable externally via `http://localhost/api`
 
-### 3. Verify Services
+### 2. Verify Services
 
 ```bash
 docker compose ps
 curl http://localhost/api/health
 ```
 
-### 4. Open the App
+### 3. Open the App
 
 Visit **http://localhost** — select a demo employee from the sidebar, then type your IT problem.
 
-### 5. Useful Docker Commands
+### 4. Useful Docker Commands
 
 ```bash
 # View logs
@@ -212,12 +204,40 @@ python -m eval.adk_eval --evalset eval/evalset.test.json --config eval/test_conf
 
 Results are saved to `eval/adk_eval_results_YYYYMMDD_HHMMSS.json` with per-case scores, per-criterion pass/fail, LLM judge reasoning, and aggregate averages.
 
+### Latest Eval Results
+
+Evalset: [`eval/evalset.test.json`](eval/evalset.test.json) — 12 test cases covering all three IT support domains.
+
+```
+══════════════════════════════════════════════════════════════════
+  EVAL RUN SUMMARY
+══════════════════════════════════════════════════════════════════
+  Evalset ID : it_support_agent_eval
+  Total      : 12
+  ✅ Pass    : 12
+  ❌ Fail    : 0
+  ⚠️  Error   : 0
+  Pass rate  : 12/12  (100%)
+
+  Average criterion scores:
+    Tool Trajectory   : 1.000  (threshold 0.70) ✅
+    Response Match    : 0.310  (threshold 0.10) ✅
+    LLM Judge         : 0.917  (threshold 0.60) ✅
+══════════════════════════════════════════════════════════════════
+```
+
 ## Observability
+
+![Arize Phoenix trace — Chicago VPN incident handled by Network Agent](docs/phoenix-trace.png)
 
 Phoenix tracing automatically captures:
 - OpenAI Agents SDK runs, tool calls, and model calls via OpenInference instrumentation
 - Direct OpenAI client calls used outside the agents runner
 - Session/user metadata and project grouping for each chat run
+
+
+
+
 
 The app's tool timeline in the UI is a separate local audit view backed by SQLite. Phoenix is the trace viewer; the in-app timeline is the operational activity log.
 
