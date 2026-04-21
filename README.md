@@ -228,15 +228,18 @@ Evalset: [`eval/evalset.test.json`](eval/evalset.test.json) — 12 test cases co
 
 ## Observability
 
-![Arize Phoenix trace — Chicago VPN incident handled by Network Agent](docs/phoenix-trace.png)
-
 Phoenix tracing automatically captures:
 - OpenAI Agents SDK runs, tool calls, and model calls via OpenInference instrumentation
 - Direct OpenAI client calls used outside the agents runner
 - Session/user metadata and project grouping for each chat run
 
+**Trace detail** — a full agent run for a Chicago VPN incident, showing the Main Agent delegating to the Network Agent, tool calls, token counts, and latency at each step:
 
+![Phoenix trace detail — Chicago VPN incident](docs/phoenix-trace-detail.png)
 
+**Project metrics** — aggregate latency percentiles, cost breakdown by model, and token usage across 204 traces:
+
+![Phoenix metrics dashboard](docs/phoenix-metrics.png)
 
 
 The app's tool timeline in the UI is a separate local audit view backed by SQLite. Phoenix is the trace viewer; the in-app timeline is the operational activity log.
